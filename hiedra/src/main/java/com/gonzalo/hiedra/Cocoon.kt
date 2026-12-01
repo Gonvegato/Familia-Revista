@@ -453,7 +453,7 @@ object Cocoon {
 
         if (actualizados > 0) {
             Widgets.pedir(c)
-            if (Cuenta.vinculada) runCatching { SincroP.subir(c, forzar = true) }
+            if (Cuenta.vinculada) runCatching { kotlinx.coroutines.runBlocking { SincroP.subir(c, forzar = true) } }
         }
 
         val mins = (msTotales / 60_000L).toInt()
