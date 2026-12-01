@@ -38,6 +38,7 @@ object Cocoon {
     private const val K_ACTIVO = "activo"
     private const val K_ULTIMA = "ultima_sincro"
     private const val K_RESUMEN = "ultimo_resumen"
+    private const val K_ALIASES = "alias_apps"
 
     /** Margen generoso: un emulador puede quedar suspendido en Recientes varios días antes de retomarse. */
     const val MAX_SESION_MS = 21L * 24L * 3_600_000L
@@ -55,6 +56,19 @@ object Cocoon {
     /** Un tramo continuo en el que un emulador o app estuvo en primer plano. */
     data class Tramo(val inicio: Long, val fin: Long)
 
+    /**
+     * Una app que ejecuta un juego concreto (p. ej. Banana Native, Peanuts Native, Ship of Harkinian)
+     * y cuyo tiempo debe acreditarse a ese juego en lugar del nombre de la app.
+     * [desde] marca desde cuándo se acredita a [tituloJuego] (al cambiar de juego, lo anterior queda intacto).
+     */
+    data class AliasApp(
+        val paquete: String,
+        val nombreApp: String,
+        val tituloJuego: String,
+        val plataforma: String = "Switch 2",
+        val desde: Long = 0L,
+    )
+
     /** Tiempo acreditado a un juego por Cocoon (días «AAAA-MM-DD» → ms). */
     data class Registro(
         val titulo: String,
@@ -65,6 +79,7 @@ object Cocoon {
         val dias: Map<String, Long> = emptyMap(),
         val totalMs: Long = 0L,
         val ultima: Long = 0L,
+        val esAliasApp: Boolean = false,
     )
 
     data class ResultadoSincro(val juegosActualizados: Int, val juegosNuevos: Int, val minutosDetectados: Int, val mensaje: String)
@@ -75,9 +90,43 @@ object Cocoon {
 
     fun carpetaUri(c: Context): String = p(c).getString(K_URI, "").orEmpty()
     fun carpetaNombre(c: Context): String = p(c).getString(K_NOMBRE, "").orEmpty()
-    fun activo(c: Context): Boolean = carpetaUri(c).isNotBlank() && p(c).getBoolean(K_ACTIVO, true)
+    fun activo(c: Context): Boolean = (carpetaUri(c).isNotBlank() && p(c).getBoolean(K_ACTIVO, true)) || aliases(c).isNotEmpty()
+    fun activoCarpeta(c: Context): Boolean = carpetaUri(c).isNotBlank() && p(c).getBoolean(K_ACTIVO, true)
     fun ultimaSincro(c: Context): Long = p(c).getLong(K_ULTIMA, 0L)
     fun ultimoResumen(c: Context): String = p(c).getString(K_RESUMEN, "").orEmpty()
+
+    fun aliases(c: Context): List<AliasApp> = runCatching {
+        val raw = p(c).getString(K_ALIASES, "").orEmpty()
+        if (raw.isBlank()) return emptyList()
+        val arr = JSONArray(raw)
+        (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val pkg = o.optString("pkg").trim()
+            val juego = o.optString("juego").trim()
+            if (pkg.isBlank() || juego.isBlank()) null
+            else AliasApp(pkg, o.optString("app", pkg), juego, o.optString("plat", "Switch 2"), o.optLong("desde", 0L))
+        }
+    }.getOrDefault(emptyList())
+
+    fun guardarAlias(c: Context, alias: AliasApp) {
+        val lista = aliases(c).filterNot { it.paquete == alias.paquete } + alias
+        val arr = JSONArray()
+        lista.forEach { a ->
+            arr.put(JSONObject().put("pkg", a.paquete).put("app", a.nombreApp).put("juego", a.tituloJuego).put("plat", a.plataforma).put("desde", a.desde))
+        }
+        p(c).edit().putString(K_ALIASES, arr.toString()).apply()
+        CocoonWorker.programar(c)
+    }
+
+    fun quitarAlias(c: Context, paquete: String) {
+        val lista = aliases(c).filterNot { it.paquete == paquete }
+        val arr = JSONArray()
+        lista.forEach { a ->
+            arr.put(JSONObject().put("pkg", a.paquete).put("app", a.nombreApp).put("juego", a.tituloJuego).put("plat", a.plataforma).put("desde", a.desde))
+        }
+        p(c).edit().putString(K_ALIASES, arr.toString()).apply()
+        if (!activo(c)) CocoonWorker.cancelar(c)
+    }
 
     fun vincularCarpeta(c: Context, uri: Uri, nombre: String) {
         p(c).edit()
@@ -90,12 +139,12 @@ object Cocoon {
 
     fun ponerActivo(c: Context, on: Boolean) {
         p(c).edit().putBoolean(K_ACTIVO, on).apply()
-        if (on && carpetaUri(c).isNotBlank()) CocoonWorker.programar(c) else CocoonWorker.cancelar(c)
+        if (activo(c)) CocoonWorker.programar(c) else CocoonWorker.cancelar(c)
     }
 
     fun desvincular(c: Context) {
         p(c).edit().remove(K_URI).remove(K_NOMBRE).putBoolean(K_ACTIVO, false).remove(K_RESUMEN).apply()
-        CocoonWorker.cancelar(c)
+        if (!activo(c)) CocoonWorker.cancelar(c)
     }
 
     private fun guardarEstado(c: Context, resumen: String) {
@@ -190,6 +239,7 @@ object Cocoon {
             k in setOf("wii") -> "wii" to "Wii"
             k in setOf("wiiu", "wii u") -> "wiiu" to "Wii U"
             k in setOf("switch", "nswitch", "nintendo switch") -> "switch" to "Switch"
+            k in setOf("switch2", "switch 2", "ns2", "nintendo switch 2", "banananative", "banana native", "peanutsnative", "peanuts native", "swap2", "swap2native", "hokkaido") -> "switch2" to "Switch 2"
             k in setOf("n64", "nintendo 64") -> "n64" to "N64"
             k in setOf("snes", "sfc", "super nintendo") -> "snes" to "SNES"
             k in setOf("nes", "fc", "famicom") -> "nes" to "NES"
@@ -208,6 +258,28 @@ object Cocoon {
                 if (cat != null) cat.id to cat.corto else "" to carpeta.trim().take(32)
             }
         }
+    }
+
+    /** Nombres de apps lanzadoras/contenedoras que nunca deberían aparecer como título de un juego. */
+    private val CONTENEDORES = setOf(
+        "banananative", "peanutsnative", "peanutnative", "swap2native", "hokkaido",
+        "gamenative", "gamehub", "gamehublite", "winlator", "droiddeck", "cocoon", "cocoonshell"
+    )
+
+    /** ¿Es [titulo] el nombre genérico de un contenedor (p. ej. «Banana Native») y no un juego real? */
+    fun esNombreContenedor(titulo: String): Boolean {
+        val n = Catalogo.norm(titulo)
+        return n.isEmpty() || n in CONTENEDORES
+    }
+
+    /**
+     * Clave estable que identifica a este juego en [Juego.otrasClaves] aunque el usuario le cambie el nombre en Orion.
+     * Viaja con la cuenta, así que renombrar un juego en el móvil o en la consola nunca rompe el seguimiento.
+     */
+    fun claveCocoon(reg: Registro): String {
+        val base = Catalogo.norm(if (reg.esAliasApp) reg.titulo else reg.archivo.ifBlank { reg.titulo })
+        val prefijo = if (reg.esAliasApp) "alias" else reg.sistema.ifBlank { Catalogo.norm(reg.plataforma).ifBlank { "emu" } }
+        return "cocoon:$prefijo:$base"
     }
 
     // ---------------------------------------------------------------- atribución de tramos a juegos (pura, testeable)
@@ -233,20 +305,30 @@ object Cocoon {
      * Atribuye cada tramo en primer plano de un paquete (emulador o app) al último juego
      * lanzado por Cocoon en ese paquete. Si hay un `Swap:` o nuevo `Launch:` en medio del tramo,
      * lo parte en ese instante para repartir bien el tiempo entre ambos juegos.
+     *
+     * Para apps contenedoras (como Banana Native):
+     * - Si Cocoon registró un lanzamiento con título real de juego (acceso directo por juego), se usa ese juego.
+     * - Si el lanzamiento era solo el nombre genérico de la app («Banana Native») o se abrió sin pasar por Cocoon,
+     *   se acredita al juego configurado en [aliases] para ese paquete (si lo hay) y nunca se crea una ficha «Banana Native».
      */
     fun atribuir(
         lanzamientos: List<Lanzamiento>,
         tramosPorPaquete: Map<String, List<Tramo>>,
         zona: ZoneId = ZoneId.systemDefault(),
+        aliases: List<AliasApp> = emptyList(),
     ): List<Registro> {
         val porPkg = lanzamientos.groupBy { it.paquete }
-        data class Clave(val titulo: String, val sistema: String, val plataforma: String)
+        val aliasPorPkg = aliases.associateBy { it.paquete }
+        data class Clave(val titulo: String, val sistema: String, val plataforma: String, val esAlias: Boolean)
         val diasPorJuego = LinkedHashMap<Clave, HashMap<String, Long>>()
         val ultimaPorJuego = HashMap<Clave, Long>()
         val metaPorJuego = HashMap<Clave, Pair<String, String>>() // archivo, paquete
 
         for ((pkg, lista) in tramosPorPaquete) {
-            val ls = porPkg[pkg] ?: continue
+            val ls = porPkg[pkg].orEmpty()
+            val alias = aliasPorPkg[pkg]
+            if (ls.isEmpty() && alias == null) continue
+
             for (tramo in lista) {
                 if (tramo.fin <= tramo.inicio) continue
                 val cortes = ls.map { it.at }.filter { it > tramo.inicio + 60_000L && it < tramo.fin }
@@ -254,19 +336,29 @@ object Cocoon {
                 for (i in 0 until limites.size - 1) {
                     val a = limites[i]; val b = limites[i + 1]
                     if (b <= a) continue
-                    val l = ls.lastOrNull { it.at <= a + 60_000L } ?: continue
-                    if (a - l.at > MAX_SESION_MS) continue
-                    val clave = Clave(l.titulo, l.sistema, l.plataforma)
-                    sumarTramoPorDias(diasPorJuego.getOrPut(clave) { HashMap() }, a, b, zona)
-                    ultimaPorJuego[clave] = maxOf(ultimaPorJuego[clave] ?: 0L, b)
-                    if (clave !in metaPorJuego) metaPorJuego[clave] = l.archivo to l.paquete
+                    val l = ls.lastOrNull { it.at <= a + 60_000L && (a - it.at) <= MAX_SESION_MS }
+
+                    if (l != null && !esNombreContenedor(l.titulo)) {
+                        val clave = Clave(l.titulo, l.sistema, l.plataforma, esAlias = false)
+                        sumarTramoPorDias(diasPorJuego.getOrPut(clave) { HashMap() }, a, b, zona)
+                        ultimaPorJuego[clave] = maxOf(ultimaPorJuego[clave] ?: 0L, b)
+                        if (clave !in metaPorJuego) metaPorJuego[clave] = l.archivo to l.paquete
+                    } else if (alias != null) {
+                        val inicioEfectivo = maxOf(a, alias.desde)
+                        if (b <= inicioEfectivo) continue
+                        val (sisAlias, platAlias) = mapearSistema(alias.plataforma)
+                        val clave = Clave(alias.tituloJuego, sisAlias, alias.plataforma.ifBlank { platAlias }, esAlias = true)
+                        sumarTramoPorDias(diasPorJuego.getOrPut(clave) { HashMap() }, inicioEfectivo, b, zona)
+                        ultimaPorJuego[clave] = maxOf(ultimaPorJuego[clave] ?: 0L, b)
+                        if (clave !in metaPorJuego) metaPorJuego[clave] = "" to pkg
+                    }
                 }
             }
         }
 
         return diasPorJuego.mapNotNull { (clave, dias) ->
-            // Filtrar días con menos de 1 minuto para evitar ruido de aperturas accidentales
-            val filtrados = dias.filterValues { it >= 60_000L }
+            // Filtrar días con menos de 30 segundos para evitar ruido de aperturas accidentales
+            val filtrados = dias.filterValues { it >= 30_000L }
             if (filtrados.isEmpty()) null
             else {
                 val meta = metaPorJuego[clave]
@@ -279,6 +371,7 @@ object Cocoon {
                     dias = filtrados,
                     totalMs = filtrados.values.sum(),
                     ultima = ultimaPorJuego[clave] ?: 0L,
+                    esAliasApp = clave.esAlias,
                 )
             }
         }
@@ -366,23 +459,26 @@ object Cocoon {
             guardarEstado(c, r.mensaje)
             return r
         }
-        val treeStr = carpetaUri(c)
-        if (treeStr.isBlank()) return ResultadoSincro(0, 0, 0, "Sin carpeta de Cocoon")
-        val texto = leerLog(c, Uri.parse(treeStr))
-        if (texto == null) {
-            val r = ResultadoSincro(0, 0, 0, "No se encontró launch_debug.log en la carpeta elegida")
-            guardarEstado(c, r.mensaje)
-            return r
+        val listaAliases = aliases(c)
+        val lanzamientos = if (activoCarpeta(c)) {
+            val texto = leerLog(c, Uri.parse(carpetaUri(c)))
+            if (texto == null && listaAliases.isEmpty()) {
+                val r = ResultadoSincro(0, 0, 0, "No se encontró launch_debug.log en la carpeta elegida")
+                guardarEstado(c, r.mensaje)
+                return r
+            }
+            texto?.let { analizarLog(it) }.orEmpty()
+        } else {
+            emptyList()
         }
-        val lanzamientos = analizarLog(texto)
-        if (lanzamientos.isEmpty()) {
+        if (lanzamientos.isEmpty() && listaAliases.isEmpty()) {
             val r = ResultadoSincro(0, 0, 0, "Sin lanzamientos registrados en Cocoon todavía")
             guardarEstado(c, r.mensaje)
             return r
         }
-        val paquetes = lanzamientos.map { it.paquete }.toSet()
+        val paquetes = (lanzamientos.map { it.paquete } + listaAliases.map { it.paquete }).toSet()
         val tramos = tramosDeUso(c, paquetes, dias = 7)
-        val registros = atribuir(lanzamientos, tramos)
+        val registros = atribuir(lanzamientos, tramos, aliases = listaAliases)
         val res = aplicarRegistros(c, registros)
         guardarEstado(c, res.mensaje)
         return res
@@ -391,27 +487,34 @@ object Cocoon {
     /** Aplica una lista de [Registro] en [Biblioteca] usando la fuente idempotente `cocoon:<dispositivo>`. */
     fun aplicarRegistros(c: Context, registros: List<Registro>): ResultadoSincro {
         if (registros.isEmpty()) return ResultadoSincro(0, 0, 0, "Sin sesiones nuevas")
-        iniciar(c)
+        if (!Biblioteca.cargada) iniciar(c)
         val fuente = Fuentes.cocoon(Cuenta.dispositivo)
         var actualizados = 0
         var nuevos = 0
         var msTotales = 0L
 
         for (reg in registros) {
+            if (esNombreContenedor(reg.titulo)) continue
             val msReg = maxOf(reg.totalMs, reg.dias.values.sum())
-            if (msReg < 60_000L) continue
+            if (msReg < 30_000L) continue
             msTotales += msReg
 
-            val lanzadorRom = if (reg.sistema.isNotBlank() && reg.archivo.isNotBlank()) Lanzador.rom(reg.sistema, reg.archivo) else null
-            val lanzadorApp = if (reg.plataforma == "Android" && reg.paquete.isNotBlank()) Lanzador.app(reg.paquete) else null
-            val clavePrincipal = lanzadorRom?.clave ?: lanzadorApp?.clave ?: claveFicha(reg.titulo)
+            val lanzadorRom = if (!reg.esAliasApp && reg.sistema.isNotBlank() && reg.archivo.isNotBlank()) Lanzador.rom(reg.sistema, reg.archivo) else null
+            val lanzadorApp = if (!reg.esAliasApp && reg.plataforma == "Android" && reg.paquete.isNotBlank()) Lanzador.app(reg.paquete) else null
+            val claveEstable = claveCocoon(reg)
+            val claveTit = claveFicha(reg.titulo)
+            val clavePrincipal = lanzadorRom?.clave ?: lanzadorApp?.clave ?: claveEstable
 
-            var juego = lanzadorRom?.let { Biblioteca.porClave(it.clave) }
+            // Buscar por clave estable primero: así aunque el usuario renombre el juego en Orion, sigue siendo el mismo juego
+            var juego = Biblioteca.porClave(claveEstable)
+                ?: lanzadorRom?.let { Biblioteca.porClave(it.clave) }
                 ?: lanzadorApp?.let { Biblioteca.porClave(it.clave) }
+                ?: Biblioteca.porClave(claveTit)
                 ?: Biblioteca.porTitulo(reg.titulo)
 
+            val esNuevo = juego == null
             if (juego == null) {
-                if (Biblioteca.loBorraste(clavePrincipal, reg.titulo)) continue
+                if (Biblioteca.loBorraste(clavePrincipal, reg.titulo) || Biblioteca.loBorraste(claveEstable, reg.titulo)) continue
                 juego = nuevoJuego(
                     titulo = reg.titulo,
                     plataforma = reg.plataforma,
@@ -438,12 +541,19 @@ object Cocoon {
             } else if (lanzadorApp != null && actualizado.lanzadores.none { it.clave == lanzadorApp.clave }) {
                 actualizado = actualizado.conLanzador(lanzadorApp)
             }
+            // Guardar siempre claveEstable y claveTit en otrasClaves para blindar el seguimiento frente a cambios de nombre
+            val clavesLanzadores = actualizado.lanzadores.map { it.clave }.toSet()
+            val nuevasOtrasClaves = (actualizado.otrasClaves + listOf(claveEstable, claveTit))
+                .filter { it.isNotBlank() && it !in clavesLanzadores }
+                .distinct()
+            val cambioClaves = nuevasOtrasClaves != actualizado.otrasClaves
 
-            if (cambioHoras || nuevaUltima != juego.ultima || nuevoEstado != juego.estado || actualizado.lanzadores != juego.lanzadores || nuevos > 0) {
+            if (cambioHoras || nuevaUltima != juego.ultima || nuevoEstado != juego.estado || actualizado.lanzadores != juego.lanzadores || cambioClaves || esNuevo) {
                 val externas = actualizado.externas.toMutableMap().apply { put(fuente, horasNuevas) }
                 val finalJuego = actualizado.copy(
                     estado = nuevoEstado,
                     ultima = nuevaUltima,
+                    otrasClaves = nuevasOtrasClaves,
                     externas = externas,
                 )
                 Biblioteca.poner(finalJuego)

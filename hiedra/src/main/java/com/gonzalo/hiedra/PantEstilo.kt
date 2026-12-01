@@ -37,7 +37,7 @@ import androidx.compose.material3.TextButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-const val VERSION = "0.11.0"
+const val VERSION = "0.11.1"
 
 private fun aliasInicio(c: Context) = ComponentName(c, "com.gonzalo.hiedra.InicioAlias")
 private fun esInicio(c: Context) = c.packageManager.getComponentEnabledSetting(aliasInicio(c)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
@@ -324,22 +324,26 @@ fun AvisoActualizacion() {
     )
 }
 
-/** Seguimiento silencioso de Cocoon: carpeta Cocoon/, sincronización en segundo plano e importación de historial. */
+/** Seguimiento silencioso de Cocoon: carpeta Cocoon/, sincronización en segundo plano, alias de apps (Banana Native…) e historial. */
 @Composable
 private fun SeccionCocoon(usoPermitido: Boolean) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var uri by remember { mutableStateOf(Cocoon.carpetaUri(ctx)) }
     var nombre by remember { mutableStateOf(Cocoon.carpetaNombre(ctx)) }
-    var activo by remember { mutableStateOf(Cocoon.activo(ctx)) }
+    var activo by remember { mutableStateOf(Cocoon.activoCarpeta(ctx)) }
     var resumen by remember { mutableStateOf(Cocoon.ultimoResumen(ctx)) }
+    var aliases by remember { mutableStateOf(Cocoon.aliases(ctx)) }
     var ocupado by remember { mutableStateOf(false) }
+    var editandoAlias by remember { mutableStateOf<Cocoon.AliasApp?>(null) }
+    var anadiendoAlias by remember { mutableStateOf(false) }
 
     fun refrescarEstado() {
         uri = Cocoon.carpetaUri(ctx)
         nombre = Cocoon.carpetaNombre(ctx)
-        activo = Cocoon.activo(ctx)
+        activo = Cocoon.activoCarpeta(ctx)
         resumen = Cocoon.ultimoResumen(ctx)
+        aliases = Cocoon.aliases(ctx)
     }
 
     val elegirCarpeta = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { u ->
@@ -389,7 +393,7 @@ private fun SeccionCocoon(usoPermitido: Boolean) {
         ) {
             Interruptor(activo) { on ->
                 Cocoon.ponerActivo(ctx, on)
-                activo = Cocoon.activo(ctx)
+                activo = Cocoon.activoCarpeta(ctx)
             }
         }
         if (!usoPermitido) {
@@ -425,5 +429,156 @@ private fun SeccionCocoon(usoPermitido: Boolean) {
             }
         }
     }
+
+    // Apps que cuentan como un juego concreto (p. ej. Banana Native → Donkey Kong Bananza)
+    Filete(1.dp, Line)
+    Spacer(Modifier.height(6.dp))
+    Text("APPS QUE CUENTAN COMO UN JUEGO", color = Muted, fontFamily = Body, fontWeight = FontWeight.Black, fontSize = 10.5.sp, letterSpacing = 1.1.sp)
+    Text(
+        "Para apps como Banana Native o Peanuts Native: en vez de aparecer como «Banana Native», sus horas se suman al juego que elijas (si en Cocoon usas accesos directos por juego, Orion también detecta el juego automáticamente).",
+        color = Muted, fontFamily = Body, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 3.dp, bottom = 6.dp)
+    )
+    aliases.forEach { a ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("${a.nombreApp} → ${a.tituloJuego}", color = Charcoal, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(a.plataforma.ifBlank { "Switch 2" }, color = Muted, fontFamily = Body, fontSize = 12.sp)
+            }
+            EnlaceRevista("Cambiar", Modifier.padding(end = 12.dp)) { editandoAlias = a }
+            EnlaceRevista("Quitar", color = Muted) {
+                Cocoon.quitarAlias(ctx, a.paquete)
+                refrescarEstado()
+            }
+        }
+        Filete(1.dp, Line)
+    }
+    MagLink("+ Asociar una app a un juego", "Por ejemplo: Banana Native → el juego que estés jugando ahora") {
+        anadiendoAlias = true
+    }
+
+    val dialogoAlias = editandoAlias ?: if (anadiendoAlias) Cocoon.AliasApp("", "", "", "Switch 2", 0L) else null
+    if (dialogoAlias != null) {
+        DialogoAliasCocoon(
+            inicial = dialogoAlias,
+            alCerrar = { editandoAlias = null; anadiendoAlias = false },
+            alGuardar = { nuevo ->
+                val esCambioJuego = editandoAlias != null && Catalogo.norm(editandoAlias!!.tituloJuego) != Catalogo.norm(nuevo.tituloJuego)
+                val finalAlias = if (esCambioJuego) nuevo.copy(desde = System.currentTimeMillis()) else nuevo
+                Cocoon.guardarAlias(ctx, finalAlias)
+                editandoAlias = null; anadiendoAlias = false
+                refrescarEstado()
+                if (usoPermitido && !ocupado) {
+                    ocupado = true
+                    scope.launch {
+                        val r = withContext(Dispatchers.IO) { Cocoon.sincronizar(ctx) }
+                        resumen = r.mensaje
+                        ocupado = false
+                    }
+                }
+            }
+        )
+    }
 }
+
+@Composable
+private fun DialogoAliasCocoon(inicial: Cocoon.AliasApp, alCerrar: () -> Unit, alGuardar: (Cocoon.AliasApp) -> Unit) {
+    val ctx = LocalContext.current
+    val pm = ctx.packageManager
+    val apps = remember {
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val destacadas = listOf("banana", "peanut", "swap2", "hokkaido", "gamenative", "gamehub", "switch", "eden", "citron", "yuzu")
+        runCatching {
+            pm.queryIntentActivities(intent, 0)
+                .mapNotNull { ri ->
+                    val pkg = ri.activityInfo?.packageName ?: return@mapNotNull null
+                    if (pkg == ctx.packageName) return@mapNotNull null
+                    val nom = ri.loadLabel(pm)?.toString()?.trim().orEmpty().ifBlank { pkg }
+                    pkg to nom
+                }
+                .distinctBy { it.first }
+                .sortedWith(compareByDescending<Pair<String, String>> { (p, n) ->
+                    val s = (p + " " + n).lowercase()
+                    destacadas.any { it in s }
+                }.thenBy { it.second.lowercase() })
+        }.getOrDefault(emptyList())
+    }
+    var pkg by remember { mutableStateOf(inicial.paquete) }
+    var appNom by remember { mutableStateOf(inicial.nombreApp) }
+    var juego by remember { mutableStateOf(inicial.tituloJuego) }
+    var plat by remember { mutableStateOf(inicial.plataforma.ifBlank { "Switch 2" }) }
+    var filtro by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = alCerrar, containerColor = Paper, shape = esquina(4.dp),
+        title = {
+            Text(
+                if (inicial.paquete.isBlank()) "Asociar app a un juego" else "Juego en ${inicial.nombreApp}",
+                color = Charcoal, fontFamily = Display, fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (inicial.paquete.isBlank()) {
+                    Text("ELIGE LA APP", color = Muted, fontFamily = Body, fontWeight = FontWeight.Black, fontSize = 10.sp, letterSpacing = 1.sp)
+                    BasicTextField(
+                        value = filtro, onValueChange = { filtro = it }, singleLine = true,
+                        textStyle = TextStyle(color = Charcoal, fontFamily = Body, fontSize = 14.sp),
+                        cursorBrush = SolidColor(Acento),
+                        modifier = Modifier.fillMaxWidth().border(1.dp, Line).padding(8.dp),
+                        decorationBox = { inner -> if (filtro.isEmpty()) Text("Buscar (p. ej. Banana Native)…", color = Muted, fontSize = 14.sp); inner() }
+                    )
+                    val filtradas = remember(apps, filtro) {
+                        val f = filtro.trim().lowercase()
+                        if (f.isBlank()) apps.take(12) else apps.filter { it.second.lowercase().contains(f) || it.first.lowercase().contains(f) }.take(12)
+                    }
+                    Column(Modifier.fillMaxWidth().border(1.dp, Line)) {
+                        filtradas.forEach { (p, n) ->
+                            val sel = p == pkg
+                            Row(
+                                Modifier.fillMaxWidth().background(if (sel) Acento.copy(alpha = 0.16f) else Color.Transparent)
+                                    .clickable {
+                                        pkg = p; appNom = n
+                                        val low = (p + " " + n).lowercase()
+                                        if (listOf("banana", "peanut", "swap2", "hokkaido").any { it in low }) plat = "Switch 2"
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(n, color = if (sel) Acento else Charcoal, fontFamily = Body, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                                if (sel) Text("✓", color = Acento, fontWeight = FontWeight.Black, fontSize = 13.sp)
+                            }
+                        }
+                    }
+                }
+                Text("NOMBRE DEL JUEGO", color = Muted, fontFamily = Body, fontWeight = FontWeight.Black, fontSize = 10.sp, letterSpacing = 1.sp)
+                BasicTextField(
+                    value = juego, onValueChange = { juego = it }, singleLine = true,
+                    textStyle = TextStyle(color = Charcoal, fontFamily = Display, fontSize = 16.sp),
+                    cursorBrush = SolidColor(Acento),
+                    modifier = Modifier.fillMaxWidth().border(1.dp, Charcoal).padding(8.dp),
+                    decorationBox = { inner -> if (juego.isEmpty()) Text("Ej. Donkey Kong Bananza", color = Muted, fontSize = 15.sp); inner() }
+                )
+                Text("PLATAFORMA", color = Muted, fontFamily = Body, fontWeight = FontWeight.Black, fontSize = 10.sp, letterSpacing = 1.sp)
+                BasicTextField(
+                    value = plat, onValueChange = { plat = it }, singleLine = true,
+                    textStyle = TextStyle(color = Charcoal, fontFamily = Body, fontSize = 14.sp),
+                    cursorBrush = SolidColor(Acento),
+                    modifier = Modifier.fillMaxWidth().border(1.dp, Line).padding(8.dp)
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    if (pkg.isNotBlank() && juego.isNotBlank()) {
+                        alGuardar(Cocoon.AliasApp(pkg, appNom.ifBlank { pkg }, juego.trim(), plat.trim().ifBlank { "Switch 2" }, inicial.desde))
+                    }
+                },
+                enabled = pkg.isNotBlank() && juego.isNotBlank()
+            ) { Text("GUARDAR", color = Acento, fontFamily = Body, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp) }
+        },
+        dismissButton = { TextButton(alCerrar) { Text("CANCELAR", color = Charcoal, fontFamily = Body, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp) } }
+    )
+}
+
 

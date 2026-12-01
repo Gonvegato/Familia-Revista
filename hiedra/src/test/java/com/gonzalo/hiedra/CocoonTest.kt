@@ -94,4 +94,72 @@ class CocoonTest {
         assertEquals("nds", regs[0].sistema)
         assertTrue(regs[0].totalMs >= 120L * 60_000L)
     }
+
+    @Test
+    fun bananaNativeNuncaCreaJuegoBananaNativeYUsaAliasOAccesoDirecto() {
+        val t1 = ms(2026, 9, 10, 18, 0)
+        val t2 = ms(2026, 9, 10, 18, 40)
+        val t3 = ms(2026, 9, 10, 19, 0)
+        val t4 = ms(2026, 9, 10, 19, 30)
+
+        val pkgBanana = "dev.banananative.app"
+        // 1) Sin alias, un lanzamiento genérico «Banana Native» NO crea una ficha basura «Banana Native»
+        val soloContenedor = listOf(Cocoon.Lanzamiento(t1, "Banana Native", "", "Android", pkgBanana))
+        val sinAlias = Cocoon.atribuir(soloContenedor, mapOf(pkgBanana to listOf(Cocoon.Tramo(t1, t2))), ZoneOffset.UTC)
+        assertTrue(sinAlias.isEmpty())
+
+        // 2) Con alias configurado, acredita el tiempo al juego real en Switch 2
+        val alias = listOf(Cocoon.AliasApp(pkgBanana, "Banana Native", "Donkey Kong Bananza", "Switch 2", 0L))
+        val conAlias = Cocoon.atribuir(soloContenedor, mapOf(pkgBanana to listOf(Cocoon.Tramo(t1, t2))), ZoneOffset.UTC, aliases = alias)
+        assertEquals(1, conAlias.size)
+        assertEquals("Donkey Kong Bananza", conAlias[0].titulo)
+        assertEquals("Switch 2", conAlias[0].plataforma)
+        assertEquals(40L * 60_000L, conAlias[0].totalMs)
+        assertTrue(conAlias[0].esAliasApp)
+
+        // 3) Si en Cocoon hay un acceso directo con el título real del juego, prevalece el título real sobre el alias
+        val conAccesoDirecto = listOf(Cocoon.Lanzamiento(t3, "Mario Kart World", "switch2", "Switch 2", pkgBanana))
+        val mix = Cocoon.atribuir(conAccesoDirecto, mapOf(pkgBanana to listOf(Cocoon.Tramo(t3, t4))), ZoneOffset.UTC, aliases = alias)
+        assertEquals(1, mix.size)
+        assertEquals("Mario Kart World", mix[0].titulo)
+        assertEquals(30L * 60_000L, mix[0].totalMs)
+    }
+
+    @Test
+    fun renombrarJuegoEnOrionMantieneElSeguimientoSinDuplicar() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        Biblioteca.fijaParaPruebas(emptyList())
+        Biblioteca.cargada = true
+        Biblioteca.olvidaBorradosParaPruebas()
+
+        val r1 = Cocoon.Registro(
+            titulo = "Zelda Minish Cap",
+            sistema = "gba",
+            plataforma = "GBA",
+            archivo = "Zelda_MC",
+            dias = mapOf("2026-09-10" to 20L * 60_000L),
+            totalMs = 20L * 60_000L,
+            ultima = ms(2026, 9, 10, 12, 0),
+        )
+        Cocoon.aplicarRegistros(ctx, listOf(r1))
+        assertEquals(1, Biblioteca.juegos.size)
+
+        // El usuario cambia el nombre del juego en Orion
+        val original = Biblioteca.juegos.first()
+        Biblioteca.poner(original.copy(titulo = "The Legend of Zelda: The Minish Cap"))
+
+        // Llega una nueva sesión de Cocoon con el nombre original del archivo/log
+        val r2 = r1.copy(
+            dias = mapOf("2026-09-10" to 50L * 60_000L),
+            totalMs = 50L * 60_000L,
+            ultima = ms(2026, 9, 10, 13, 0),
+        )
+        Cocoon.aplicarRegistros(ctx, listOf(r2))
+
+        // Sigue habiendo 1 solo juego, conserva el nombre elegido por el usuario y suma las nuevas horas
+        assertEquals(1, Biblioteca.juegos.size)
+        val actualizado = Biblioteca.juegos.first()
+        assertEquals("The Legend of Zelda: The Minish Cap", actualizado.titulo)
+        assertEquals(50L * 60_000L, actualizado.msJugados)
+    }
 }
