@@ -10,7 +10,7 @@ import org.json.JSONObject
  */
 object AjustesLector {
     /** Lo que es de cada dispositivo y no se sincroniza. */
-    val PROPIOS = listOf("brightness", "pdfTexto", "pdfForzar")
+    val PROPIOS = listOf("brightness", "brilloMovil", "pdfTexto", "pdfForzar")
 
     private fun p(c: Context) = c.getSharedPreferences("lector", Context.MODE_PRIVATE)
 

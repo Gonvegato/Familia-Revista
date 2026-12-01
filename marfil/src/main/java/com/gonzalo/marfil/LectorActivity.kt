@@ -244,6 +244,13 @@ class LectorActivity : ComponentActivity() {
         web.settings.allowFileAccess = false
         web.settings.allowContentAccess = false
         web.setBackgroundColor(bg0)
+        // El brillo se cambia deslizando por el borde izquierdo: ahí, en el centro, que no salte el gesto de «atrás» de
+        // Android (Android deja apartar como mucho 200 dp de alto por borde; arriba y abajo, «atrás» sigue funcionando)
+        if (android.os.Build.VERSION.SDK_INT >= 29) web.addOnLayoutChangeListener { v, _, top, _, bottom, _, _, _, _ ->
+            val d = v.resources.displayMetrics.density
+            val cy = (bottom - top) / 2; val medio = (100 * d).toInt()
+            v.systemGestureExclusionRects = listOf(android.graphics.Rect(0, cy - medio, (56 * d).toInt(), cy + medio))
+        }
         // (invisible hasta que el libro está en su sitio: así no se ve cómo se monta)
         web.alpha = 0f
         handler.postDelayed({ mostrarLibro() }, 4500)
@@ -726,23 +733,22 @@ class LectorActivity : ComponentActivity() {
         @JavascriptInterface
         fun saveBookmarks(json: String) = edit { MezclaLectura.actualizar(it, "marks", org.json.JSONArray(json)) }
 
-        /** El brillo de la ventana mientras deslizas (o el de esta lectura, sin permiso); -1: el del móvil. */
+        /** El brillo del lector (en la escala de la barra, 0–1), puesto en su ventana mientras lees; -1: el del móvil. */
         @JavascriptInterface
         fun setBrightness(v: Double) = runOnUiThread {
             window.attributes = window.attributes.apply { screenBrightness = if (v < 0) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE else brilloLineal(v.toFloat()) }
         }
 
         /**
-         * Al soltar el dedo: el brillo del móvil (el de sus ajustes), en la escala de la barra (0–1). Contesta «ok»,
-         * «auto» (ok, y el brillo automático se ha apagado para que se quede donde lo pusiste) o «permiso» (Android no
-         * deja: falta «Modificar ajustes del sistema»; el lector se queda con ese brillo solo mientras lo tienes abierto).
+         * Con «También en el móvil», al soltar: el mismo brillo en el móvil (el de sus ajustes), en la escala de la barra
+         * (0–1). Contesta «ok», «auto» (ok, y el brillo automático se ha apagado para que se quede donde lo pusiste) o
+         * «permiso» (Android no deja: falta «Modificar ajustes del sistema»). El lector sigue con el suyo.
          */
         @JavascriptInterface
         fun brilloMovil(v: Double): String {
             if (!android.provider.Settings.System.canWrite(this@LectorActivity)) return "permiso"
             val r = runCatching { BrilloMovil.pon(this@LectorActivity, brilloLineal(v.toFloat())) }.getOrNull() ?: return "permiso"
-            // Ya lo pone el móvil: la ventana deja de llevar el suyo
-            runOnUiThread { window.attributes = window.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE } }
+            // (la ventana sigue con el suyo, el mismo: si el móvil lo traduce un poco distinto, en el lector no se nota ningún salto)
             return if (r) "auto" else "ok"
         }
 

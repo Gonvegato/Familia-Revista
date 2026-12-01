@@ -5,6 +5,16 @@ La app de leer del móvil. Hermana de [Jonsu](https://github.com/Gonvegato/azaba
 (`com.gonzalo.marfil`), así que conviven en el mismo móvil. Aquí se **añaden y se leen** los libros (EPUB, PDF y cómics); Jonsu los
 refleja para valorarlos, y los escritos de Thot se leen aquí.
 
+## 0.24.1 (Lyra) — el brillo del lector, bien
+
+- Deslizar por el borde izquierdo cambia el brillo poco a poco desde el que hay, sin saltos: la franja es más ancha (un 8 % de la
+  pantalla, entre 40 y 64 px) y Android ya no se la come con el gesto de «atrás» en la mitad de la altura; mientras deslizas, la página
+  no se mueve y a la izquierda sale una barra con el porcentaje.
+- Al soltar, el brillo se queda puesto (antes volvía al del móvil y luego saltaba) y se guarda en este dispositivo: no pasa a los demás.
+- Ya no apaga el brillo automático del móvil ni pide permisos sin preguntar.
+- Letra y página → Brillo: «El del móvil» o «Propio del lector» con una barra, y «Solo en el lector» o «También en el móvil» (esta
+  última cambia de verdad el brillo del móvil y apaga el automático; pide el permiso la primera vez).
+
 ## 0.24.0 (Lyra) — los mapas de las obras
 
 - En Escritos, cada obra con mapas de ATLAS tiene «Ver su mapa» (o «sus mapas»): se abre el visor de la familia, solo para mirar, con

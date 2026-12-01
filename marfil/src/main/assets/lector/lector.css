@@ -351,3 +351,19 @@ textarea { border-width: 2px; }
 #e-der { flex: none; }
 .sel .acc button, .pal .acc button { font-size: 10.5px; letter-spacing: .02em; }
 .lectura b { font-size: 22px; }
+
+/* El brillo: la barra a la izquierda mientras se desliza por el borde (y el deslizador del panel) */
+#brillo-ind { position: fixed; left: 12px; top: 50%; transform: translateY(-50%) translateX(-8px); z-index: 60; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 10px 10px; border-radius: 18px;
+  background: var(--surface); border: 1px solid var(--line); box-shadow: 0 6px 22px rgba(0,0,0,.18);
+  opacity: 0; transition: opacity .25s, transform .25s; }
+#brillo-ind.on { opacity: 1; transform: translateY(-50%); }
+#brillo-ind .bi-barra { width: 10px; height: 30vh; border-radius: 5px; background: color-mix(in srgb, var(--fg) 14%, transparent); overflow: hidden;
+  display: flex; flex-direction: column; justify-content: flex-end; }
+#brillo-ind .bi-lleno { width: 100%; background: var(--accent); border-radius: 5px; transition: height .06s linear; }
+#brillo-ind .bi-txt { font: 700 12px var(--font-grot, sans-serif); color: var(--fg); min-width: 34px; text-align: center;
+  font-variant-numeric: tabular-nums; }
+.brillo-fila { align-items: center; gap: 12px; flex-wrap: nowrap; }
+.brillo-fila .deslizar { flex: 1; }
+.brillo-fila .brillo-ico { font-size: 20px; color: var(--muted); }
+.brillo-fila b { min-width: 46px; text-align: right; font-variant-numeric: tabular-nums; }

@@ -9,7 +9,7 @@ const $ = s => document.querySelector(s)
 const st = JSON.parse(A.state())
 const S = Object.assign({
     theme: 'papel', size: 100, font: 'original', spacing: 1.5, margin: 'm', justify: true,
-    flow: 'paginated', brightness: -1, warm: 0, keepOn: true, zoom: 'fit-width',
+    flow: 'paginated', brightness: -1, brilloMovil: false, warm: 0, keepOn: true, zoom: 'fit-width',
     // Atrio 6.8: guiones, espacio entre párrafos, dos columnas en horizontal, animación, línea de estado,
     // tu velocidad de lectura (bytes por minuto; 0 = aún no se sabe) y la velocidad de la voz
     hyphens: true, paraSpace: 0, columns: false, animated: true, status: true, speed: 0, ttsRate: 1,
@@ -101,16 +101,40 @@ function aviso(t, deshacer, etiqueta = 'Deshacer', ms) {
 window.atrioSalto = (de, a) => aviso(`Has saltado del ${de} % al ${a} %. ¿Vas por aquí de verdad?`,
     () => { if (last) { A.fijarPosicion(last.cfi || '', last.fraction || 0, label()); aviso('Marcado: vas por el ' + pct(last.fraction)) } }, 'Voy por aquí', 12000)
 const saveSettings = () => A.saveSettings(JSON.stringify(S))
-// Atrio 6.63: el lector ya no tiene brillo propio: usa el del móvil. Deslizar por el borde izquierdo cambia el brillo
-// del móvil de verdad (con el permiso «Modificar ajustes del sistema»); sin ese permiso, solo mientras tienes el libro abierto.
-S.brightness = -1
-let brilloSesion = -1      // (sin permiso: el brillo que pusiste deslizando, hasta que cierres el libro)
+// Lyra 0.24.1: el brillo es del lector (S.brightness, de cada dispositivo; -1 = el del móvil, sin tocarlo). Se cambia
+// deslizando por el borde izquierdo o en Letra y página → Brillo, y se queda puesto mientras lees (sin saltos al soltar).
+// Con S.brilloMovil, además, al soltar se pone el mismo en el móvil (con el permiso «Modificar ajustes del sistema»).
 let brilloAvisado = false
-/** El brillo de ahora en la escala de la barra: el que pusiste deslizando (sin permiso) o el del móvil. */
+/** El brillo de ahora en la escala de la barra (0–1): el del lector o, si va con el del móvil, el del móvil. */
 const brilloAhora = () => {
-    if (brilloSesion >= 0) return brilloSesion
+    if (S.brightness >= 0) return S.brightness
     try { const v = A.brilloActual?.(); if (typeof v === 'number' && v >= 0 && v <= 1) return Math.round(v * 100) / 100 } catch (e) { }
     return 0.5
+}
+
+/** La barra del brillo a la izquierda mientras se cambia (se queda un momento al soltar y se va). */
+let brilloIndT = 0
+function brilloIndicador(v) {
+    let b = $('#brillo-ind')
+    if (!b) {
+        b = document.createElement('div'); b.id = 'brillo-ind'
+        b.innerHTML = '<div class="bi-barra"><div class="bi-lleno"></div></div><div class="bi-txt"></div>'
+        document.body.append(b)
+    }
+    b.querySelector('.bi-lleno').style.height = Math.round(v * 100) + '%'
+    b.querySelector('.bi-txt').textContent = Math.round(v * 100) + ' %'
+    b.classList.add('on')
+    clearTimeout(brilloIndT)
+    brilloIndT = setTimeout(() => b.classList.remove('on'), 1100)
+}
+
+/** Pone el brillo del lector ([v] 0–1, o -1: el del móvil). [guardar]: además lo apunta (al soltar el dedo o la barra). */
+function ponBrillo(v, guardar) {
+    S.brightness = v < 0 ? -1 : Math.round(Math.min(1, Math.max(0, v)) * 100) / 100
+    A.setBrightness(S.brightness)
+    if (!guardar) return
+    saveSettings()
+    if (S.brightness >= 0 && S.brilloMovil) brilloAlMovil(S.brightness)
 }
 const saveNotes = () => { notesAll = [...notesAll.filter(n => !delModo(n)), ...notes]; A.saveAnnotations(JSON.stringify(notesAll)) }
 const saveMarks = () => { marksAll = [...marksAll.filter(n => !delModo(n)), ...marks]; A.saveBookmarks(JSON.stringify(marksAll)) }
@@ -348,7 +372,7 @@ function applySettings() {
         if (S.animated) view.renderer.setAttribute('animated', '')
         else view.renderer.removeAttribute('animated')
     }
-    A.setBrightness(brilloSesion)
+    A.setBrightness(S.brightness)
     despierta()
     volumen()
     repaintAll()
@@ -357,17 +381,15 @@ function applySettings() {
     Object.assign(w.style, { position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: 15, background: `rgba(255,120,20,${S.warm * 0.28})`, mixBlendMode: 'multiply' })
 }
 
-/** Al soltar el dedo: el brillo va al del móvil (si Android deja), o se queda solo mientras lees. */
+/** Con «también el del móvil»: el mismo brillo en el móvil (si Android deja). El del lector se queda igual: no salta. */
 function brilloAlMovil(v) {
     if (!(v >= 0)) return
     let r = 'permiso'
     try { r = A.brilloMovil?.(v) || 'permiso' } catch (e) { }
     if (r === 'ok' || r === 'auto') {
-        brilloSesion = -1
-        if (r === 'auto') aviso('Brillo del móvil al ' + Math.round(v * 100) + ' % · el brillo automático queda apagado')
+        if (r === 'auto') aviso('El brillo automático del móvil queda apagado (si no, Android lo volvería a cambiar)')
         return
     }
-    brilloSesion = v
     if (!brilloAvisado) {
         brilloAvisado = true
         setTimeout(() => aviso('Para cambiar el brillo del móvil, Android pide permiso', () => { try { A.pedirPermisoBrillo?.() } catch (e) { } }, 'Permitir'), 900)
@@ -778,8 +800,9 @@ function onLoad({ detail: { doc, index } }) {
         t0 = t ? { x: t.clientX, y: t.clientY, time: e.timeStamp } : null
         swiped = false; held = false; holding = false
         // (leyendo hacia abajo, el borde también sirve para desplazar: ahí no se toca el brillo; con el menú abierto,
-        // deslizar hacia abajo es para cerrarlo. La franja es estrecha: en la tableta, un 10 % eran 12 cm de pantalla)
-        edge = !!t && e.touches.length === 1 && topX(t.clientX) < Math.min(32, window.innerWidth * 0.06) && !haciaAbajo() && !chromeOn
+        // deslizar hacia abajo es para cerrarlo. La franja: un 8 % del ancho, entre 40 y 64 px: más estrecha se la come
+        // el gesto de «atrás» de Android; más ancha, en la tableta serían centímetros de página)
+        edge = !!t && e.touches.length === 1 && topX(t.clientX) < Math.min(64, Math.max(40, window.innerWidth * 0.08)) && !haciaAbajo() && !chromeOn
         glow = null
         clearTimeout(holdTimer)
         if (t && e.touches.length === 1 && !desplaza()) holdTimer = setTimeout(() => {
@@ -800,18 +823,21 @@ function onLoad({ detail: { doc, index } }) {
         if (t0 && t && Math.hypot(t.clientX - t0.x, t.clientY - t0.y) > 12 && !holding) clearTimeout(holdTimer)
         if (edge && t0 && t && !holding) {
             const dx = t.clientX - t0.x, dy0 = t.clientY - t0.y
-            // empieza en el brillo que hay de verdad (en automático, el del móvil), sin saltos: cuenta desde aquí
-            if (glow === null && Math.abs(dy0) > 24 && Math.abs(dy0) > Math.abs(dx) * 2) { glow = brilloAhora(); glowY = t.clientY }
+            // Empieza en el brillo que hay (el del lector o, si aún va con el del móvil, el del móvil) y cuenta desde
+            // donde está el dedo al empezar: sin saltos. Toda la escala en el 60 % del alto de la pantalla.
+            if (glow === null && Math.abs(dy0) > 14 && Math.abs(dy0) > Math.abs(dx) * 1.5) { glow = brilloAhora(); glowY = t.clientY; clearTimeout(holdTimer) }
             if (glow !== null) {
                 const dy = t.clientY - glowY
-                glowV = Math.round(Math.min(1, Math.max(0, glow - dy / (window.innerHeight * 0.7))) * 100) / 100
-                A.setBrightness(glowV)    // (mientras deslizas, al momento; al soltar, al móvil)
-                aviso('Brillo ' + Math.round(glowV * 100) + ' %')
+                glowV = Math.round(Math.min(1, Math.max(0, glow - dy / (window.innerHeight * 0.6))) * 100) / 100
+                if (glowV !== S.brightness) ponBrillo(glowV, false)
+                brilloIndicador(glowV)
+                // (que la página no se mueva ni pase mientras se cambia el brillo)
+                if (e.cancelable) e.preventDefault()
                 e.stopPropagation()
             }
         }
         if (holding) e.stopPropagation()
-    }, { capture: true, passive: true })
+    }, { capture: true, passive: false })
     win.addEventListener('touchend', e => {
         clearTimeout(holdTimer)
         if (pinch) {
@@ -831,7 +857,7 @@ function onLoad({ detail: { doc, index } }) {
             } else ultimoToque = { x: t.clientX, y: t.clientY, time: e.timeStamp }
         }
         // (el touchend sí le llega a foliate: así la página vuelve a su sitio si se llegó a mover un poco al empezar)
-        if (glow !== null) { glow = null; edge = false; swiped = true; holding = false; brilloAlMovil(glowV); return }
+        if (glow !== null) { glow = null; edge = false; swiped = true; holding = false; ponBrillo(glowV, true); e.stopPropagation(); return }
         // Deslizar hacia arriba abre el menú (y hacia abajo lo cierra). Leyendo hacia abajo no: ahí deslizar mueve el libro
         if (!haciaAbajo() && t0 && t && !holding) {
             const dx = t.clientX - t0.x, dy = t.clientY - t0.y
@@ -1434,6 +1460,13 @@ function openSettings() {
       <h3>Tema</h3>
       <div class="fila">${THEMES.map(([v, t]) => `<button class="tema ${S.theme === v ? 'on' : ''}" data-theme-btn="${v}" title="${t}" style="background:var(--t-${v})">Aa</button>`).join('')}</div>
       <div class="fila" style="margin-top:10px">${chips([[false, 'Siempre este'], [true, 'Noche de 21:00 a 7:00']], S.nightAuto, 'nightAuto')}</div>
+      <h3>Brillo</h3>
+      <div class="fila">${chips([[true, 'El del móvil'], [false, 'Propio del lector']], S.brightness < 0, 'brilloComoMovil')}</div>
+      <div class="fila brillo-fila" style="margin-top:10px"><span class="brillo-ico" aria-hidden="true">☼</span>
+        <input class="deslizar" type="range" id="brillo" min="0" max="100" step="1" value="${Math.round(brilloAhora() * 100)}" aria-label="Brillo del lector">
+        <b id="brillo-val">${S.brightness < 0 ? 'móvil' : Math.round(S.brightness * 100) + ' %'}</b></div>
+      ${S.brightness < 0 ? '' : `<div class="fila" style="margin-top:8px">${chips([[false, 'Solo en el lector'], [true, 'También en el móvil']], !!S.brilloMovil, 'brilloMovil')}</div>`}
+      <p class="sub" style="margin-top:6px">${S.brightness < 0 ? 'El lector usa el brillo del móvil. Mueve la barra o desliza el dedo arriba o abajo por el borde izquierdo para ponerle uno propio.' : S.brilloMovil ? 'El del lector y, al soltar, el mismo en el móvil (Android pide permiso la primera vez y el brillo automático se apaga).' : 'Solo mientras lees: al salir del libro, el móvil vuelve a su brillo.'}</p>
       <h3>Luz cálida (menos luz azul)</h3>
       <input class="deslizar" type="range" id="warm" min="0" max="1" step="0.05" value="${S.warm}">
       ${esPDF ? `
@@ -1483,8 +1516,11 @@ function openSettings() {
       <div class="fila">${chips([[true, 'Encendida mientras lees'], [false, 'Normal']], S.keepOn, 'keepOn')}</div>
       ${S.keepOn ? '<p class="sub" style="margin-top:6px">Si pasan 10 minutos sin tocarla, se apaga como siempre.</p>' : ''}
       `}
-      <p class="sub" style="margin-top:14px">Trucos: pellizca la página con dos dedos para cambiar el tamaño de la letra; desliza el dedo arriba o abajo por el borde izquierdo para el brillo del móvil.</p>`, el => {
+      <p class="sub" style="margin-top:14px">Trucos: pellizca la página con dos dedos para cambiar el tamaño de la letra; desliza el dedo arriba o abajo por el borde izquierdo para el brillo.</p>`, el => {
         el.scrollTop = keep
+        const br = el.querySelector('#brillo'), brv = el.querySelector('#brillo-val')
+        br.oninput = e => { const v = parseInt(e.target.value) / 100; ponBrillo(v, false); brv.textContent = Math.round(v * 100) + ' %' }
+        br.onchange = e => { ponBrillo(parseInt(e.target.value) / 100, true); openSettings() }
         el.querySelector('#mas-opciones').onclick = () => { masOpciones = !masOpciones; openSettings() }
         el.querySelector('#warm').oninput = e => { S.warm = parseFloat(e.target.value); applySettings() }
         el.querySelector('#warm').onchange = saveSettings
@@ -1498,7 +1534,10 @@ function openSettings() {
             const k = b.dataset.k; let v = b.dataset.v
             if (v === 'true' || v === 'false') v = v === 'true'
             else if (/^\d+$/.test(v)) v = Number(v)
+            // El brillo: con el del móvil (-1) o propio (se queda el que se ve ahora, sin saltos)
+            if (k === 'brilloComoMovil') { ponBrillo(v ? -1 : brilloAhora(), true); openSettings(); return }
             S[k] = v; applySettings(); saveSettings()
+            if (k === 'brilloMovil' && v && S.brightness >= 0) brilloAlMovil(S.brightness)
             if (k === 'pdfTexto') {
                 // «Texto adaptable» elegido a mano vale aunque el PDF tenga poco texto por página
                 S.pdfForzar = v === true; saveSettings()
