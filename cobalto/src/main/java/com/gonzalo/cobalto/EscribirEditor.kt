@@ -305,7 +305,7 @@ fun EscribirEditor(eid: String, onBack: () -> Unit, abrirEscena: (String) -> Uni
     val familia = pagina.letra.familia
     val tam = pagina.tam
     val aspecto = AspectoTexto(Charcoal, Muted.copy(alpha = 0.6f), ColGeneral, Display, tam)
-    val formato = remember(aspecto.tinta, aspecto.tenue, aspecto.acento, tam, nombres, rx, mapasObra) { FormatoMarkdown(aspecto, nombres, rx, mapasObra) }
+    val formato = remember(aspecto.tinta, aspecto.tenue, aspecto.acento, tam, nombres, rx, mapasObra) { FormatoMarkdown(aspecto, nombres, rx, if (mapasObra.isEmpty()) { _ -> emptyList() } else { t -> com.gonzalo.familia.MapasAtlas.menciones(t, mapasObra).map { it.inicio until it.fin } }) }
     val vivo = if (foco && pagina.atenuar) EdicionTexto.parrafo(tf.text, tf.selection.start) else null
     val apagado = Charcoal.copy(alpha = 0.26f)
     val transformacion = remember(formato, pagina.sangria, tam, vivo, apagado) {

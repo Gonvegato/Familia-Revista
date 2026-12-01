@@ -29,8 +29,12 @@ class AspectoTexto(
  * que nombras quedan subrayadas, y lo que buscas, resaltado. No cambia el texto (los desplazamientos son los mismos).
  */
 class FormatoMarkdown(private val a: AspectoTexto, private val fichas: Regex? = null, private val busca: Regex? = null,
-    /** Los mapas de ATLAS de la obra: sus lugares quedan marcados (con un fondo suave y subrayados) donde se nombran. */
-    private val mapas: List<com.gonzalo.familia.MapaAtlas> = emptyList()) : VisualTransformation {
+    /**
+     * Los lugares de los mapas de ATLAS de la obra que salen en el texto (dónde empieza y dónde acaba cada uno): quedan marcados con
+     * un fondo suave y subrayados. Es una función y no la lista de mapas porque este archivo lo comparte Nova del ordenador, que no
+     * tiene el módulo `familia` de Android.
+     */
+    private val lugares: (String) -> List<IntRange> = { emptyList() }) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText = TransformedText(estilo(text.text), OffsetMapping.Identity)
 
     fun estilo(t: String): AnnotatedString = AnnotatedString.Builder(t).also { b ->
@@ -53,8 +57,8 @@ class FormatoMarkdown(private val a: AspectoTexto, private val fichas: Regex? = 
             if (!(s == "***" || s == "* * *")) inline(b, l, i)
             i = fin + 1
         }
-        if (mapas.isNotEmpty()) com.gonzalo.familia.MapasAtlas.menciones(t, mapas).forEach { m ->
-            b.addStyle(SpanStyle(background = a.acento.copy(alpha = 0.14f), textDecoration = TextDecoration.Underline), m.inicio, m.fin)
+        lugares(t).forEach { r ->
+            if (r.first >= 0 && r.last < t.length && !r.isEmpty()) b.addStyle(SpanStyle(background = a.acento.copy(alpha = 0.14f), textDecoration = TextDecoration.Underline), r.first, r.last + 1)
         }
         fichas?.findAll(t)?.forEach { m -> b.addStyle(SpanStyle(textDecoration = TextDecoration.Underline, color = a.acento), m.range.first, m.range.last + 1) }
         busca?.findAll(t)?.forEach { m -> b.addStyle(SpanStyle(background = a.acento.copy(alpha = 0.32f)), m.range.first, m.range.last + 1) }
