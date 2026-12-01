@@ -37,7 +37,7 @@ import androidx.compose.material3.TextButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-const val VERSION = "0.10.2"
+const val VERSION = "0.11.0"
 
 private fun aliasInicio(c: Context) = ComponentName(c, "com.gonzalo.hiedra.InicioAlias")
 private fun esInicio(c: Context) = c.packageManager.getComponentEnabledSetting(aliasInicio(c)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
@@ -99,6 +99,11 @@ fun PantEstilo(alVolver: () -> Unit, alSistemas: () -> Unit = {}, pestanaInicial
                 }
                 MagLink(if (uso) "Tiempo exacto: activado" else "Tiempo exacto: dar permiso",
                     if (uso) "Orion mira cuánto estuvo delante el emulador o el juego (permiso «acceso al uso» de Android). Lo demás no se mira. Al dejar de jugar, las horas se apuntan y suben solas, aunque no vuelvas a Orion." else "Sin él, se cuenta todo el rato desde que abres el juego hasta que vuelves a Orion (como mucho 12 horas). Con el permiso «acceso al uso» de Android se cuenta solo lo que el emulador o el juego estuvo delante.") { Uso.pedir(ctx) }
+                Spacer(Modifier.height(14.dp))
+                Filete(2.dp)
+                Spacer(Modifier.height(12.dp))
+                Antetitulo("Cocoon", Modifier.padding(bottom = 4.dp))
+                SeccionCocoon(uso)
                 Spacer(Modifier.height(14.dp))
                 Filete(2.dp)
                 Spacer(Modifier.height(12.dp))
@@ -318,3 +323,107 @@ fun AvisoActualizacion() {
         dismissButton = { TextButton({ luego = true }) { Text("LUEGO", color = Charcoal, fontFamily = Body, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp) } }
     )
 }
+
+/** Seguimiento silencioso de Cocoon: carpeta Cocoon/, sincronización en segundo plano e importación de historial. */
+@Composable
+private fun SeccionCocoon(usoPermitido: Boolean) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var uri by remember { mutableStateOf(Cocoon.carpetaUri(ctx)) }
+    var nombre by remember { mutableStateOf(Cocoon.carpetaNombre(ctx)) }
+    var activo by remember { mutableStateOf(Cocoon.activo(ctx)) }
+    var resumen by remember { mutableStateOf(Cocoon.ultimoResumen(ctx)) }
+    var ocupado by remember { mutableStateOf(false) }
+
+    fun refrescarEstado() {
+        uri = Cocoon.carpetaUri(ctx)
+        nombre = Cocoon.carpetaNombre(ctx)
+        activo = Cocoon.activo(ctx)
+        resumen = Cocoon.ultimoResumen(ctx)
+    }
+
+    val elegirCarpeta = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { u ->
+        if (u != null) {
+            runCatching {
+                ctx.contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val nom = runCatching {
+                android.provider.DocumentsContract.getTreeDocumentId(u).substringAfterLast('/').substringAfterLast(':')
+            }.getOrDefault("Cocoon").ifBlank { "Cocoon" }
+            Cocoon.vincularCarpeta(ctx, u, nom)
+            refrescarEstado()
+            if (usoPermitido) {
+                ocupado = true
+                scope.launch {
+                    val r = withContext(Dispatchers.IO) { Cocoon.sincronizar(ctx) }
+                    resumen = r.mensaje
+                    ocupado = false
+                }
+            } else {
+                resumen = "Carpeta vinculada. Activa «Tiempo exacto» arriba para contar las horas."
+            }
+        }
+    }
+
+    val importarHist = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
+        if (u != null) {
+            ocupado = true
+            scope.launch {
+                val r = withContext(Dispatchers.IO) { Cocoon.importarHistorial(ctx, u) }
+                resumen = r.mensaje
+                ocupado = false
+            }
+        }
+    }
+
+    if (uri.isBlank()) {
+        MagLink(
+            "Vincular carpeta de Cocoon",
+            "Elige tu carpeta Cocoon/ (la que contiene launch_debug.log). Orion detectará en segundo plano lo que juegas en Cocoon y lo subirá a Polaris sin que tengas que abrir Orion."
+        ) { elegirCarpeta.launch(null) }
+    } else {
+        Fila(
+            "Detectar juegos de Cocoon",
+            if (activo) "Activo sobre la carpeta «$nombre». Se sincroniza cada hora en segundo plano y al abrir Orion."
+            else "Pausado (carpeta «$nombre»)."
+        ) {
+            Interruptor(activo) { on ->
+                Cocoon.ponerActivo(ctx, on)
+                activo = Cocoon.activo(ctx)
+            }
+        }
+        if (!usoPermitido) {
+            Filete(1.dp, Line)
+            MagLink("Falta el permiso de tiempo exacto", "Toca aquí para dar permiso de «acceso al uso» y que Orion pueda contar los minutos jugados en Cocoon.") {
+                Uso.pedir(ctx)
+            }
+        }
+        Filete(1.dp, Line)
+        MagLink(
+            if (ocupado) "Sincronizando con Cocoon…" else "Sincronizar ahora",
+            resumen.ifBlank { "Lee Cocoon/launch_debug.log y actualiza tu biblioteca y Polaris" }
+        ) {
+            if (!ocupado) {
+                ocupado = true
+                scope.launch {
+                    val r = withContext(Dispatchers.IO) { Cocoon.sincronizar(ctx) }
+                    resumen = r.mensaje
+                    ocupado = false
+                }
+            }
+        }
+        Filete(1.dp, Line)
+        MagLink("Importar historial anterior", "Suma tus horas previas desde un archivo JSON o SQLite de historial de Cocoon") {
+            if (!ocupado) importarHist.launch(arrayOf("*/*"))
+        }
+        Filete(1.dp, Line)
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            EnlaceRevista("Cambiar carpeta") { elegirCarpeta.launch(null) }
+            EnlaceRevista("Desvincular", color = Muted) {
+                Cocoon.desvincular(ctx)
+                refrescarEstado()
+            }
+        }
+    }
+}
+

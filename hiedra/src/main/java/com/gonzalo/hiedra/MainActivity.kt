@@ -73,6 +73,10 @@ class MainActivity : ComponentActivity() {
         // Tu PC en directo (Atrio del PC)
         Suite.start(c)
         SubirRomsWorker.programar(c)
+        if (Cocoon.activo(c)) {
+            CocoonWorker.programar(c)
+            kotlin.concurrent.thread { runCatching { Cocoon.sincronizar(c) } }
+        }
     }
 
     override fun onStop() {
