@@ -88,6 +88,39 @@ class MezclaLecturaTest {
         assertTrue(k.matches(Regex("[0-9a-f]{20}")))
         assertEquals(k, MezclaLectura.kid("libro:el nombre de la rosa:umberto eco"))
     }
+
+    @Test fun loQueLlegaDeOtroDispositivoConElLibroAbiertoNoSeBorra() {
+        // El móvil abre el libro con c1: es lo que conoce la página
+        val st = JSONObject(); MezclaLectura.actualizar(st, "notes", arr(nota("c1", 10)), 100)
+        val conoce = MezclaLectura.conocidas(st.getJSONArray("notes"))
+        // Con el libro abierto, llegan de la tableta c2 y c3 (entran en el estado de disco sin que la página se entere)
+        val tableta = JSONObject(); MezclaLectura.actualizar(tableta, "notes", arr(nota("c1", 10), nota("c2", 20), nota("c3", 30)), 300)
+        val disco = MezclaLectura.mezclar(st, tableta, "movil")
+        assertEquals(3, disco.getJSONArray("notes").length())
+        // El móvil subraya c4: la página manda SU lista (c1 + c4)
+        MezclaLectura.actualizar(disco, "notes", arr(nota("c1", 10), nota("c4", 40)), 500, conoce)
+        val claves = (0 until disco.getJSONArray("notes").length()).map { disco.getJSONArray("notes").getJSONObject(it).getString("value") }.toSet()
+        assertEquals("c2 y c3 siguen ahí", setOf("c1", "c2", "c3", "c4"), claves)
+        assertTrue("y nadie los apunta como borrados", disco.optJSONObject("borr_notes") == null)
+        // Lo que la página conocía y ya no manda, sí es un borrado suyo
+        val conoce2 = MezclaLectura.conocidas(arr(nota("c1", 10), nota("c4", 40)))
+        MezclaLectura.actualizar(disco, "notes", arr(nota("c4", 40)), 600, conoce2)
+        assertTrue(disco.getJSONObject("borr_notes").keys().asSequence().any { it.startsWith("c1|") })
+        assertEquals(3, disco.getJSONArray("notes").length())
+    }
+
+    @Test fun unaNotaEditadaEnOtroDispositivoNoLaPisaLaListaViejaDeLaPagina() {
+        val st = JSONObject(); MezclaLectura.actualizar(st, "notes", arr(nota("c1", 10)), 100)
+        val conoce = MezclaLectura.conocidas(st.getJSONArray("notes"))
+        // En la tableta se le pone una nota a c1; llega al disco del móvil
+        val editada = nota("c1", 10).put("note", "desde la tableta")
+        val tableta = JSONObject(); MezclaLectura.actualizar(tableta, "notes", arr(nota("c1", 10)), 100); MezclaLectura.actualizar(tableta, "notes", arr(editada), 300)
+        val disco = MezclaLectura.mezclar(st, tableta, "movil")
+        // La página del móvil guarda otra cosa y manda c1 como lo conocía (sin la nota)
+        MezclaLectura.actualizar(disco, "notes", arr(nota("c1", 10), nota("c5", 50)), 500, conoce)
+        val c1 = (0 until disco.getJSONArray("notes").length()).map { disco.getJSONArray("notes").getJSONObject(it) }.first { it.getString("value") == "c1" }
+        assertEquals("desde la tableta", c1.optString("note"))
+    }
 }
 
 class ClaveTest {

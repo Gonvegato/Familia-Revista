@@ -71,6 +71,29 @@ class LectorActivity : ComponentActivity() {
     // La última frase pedida mientras la voz arrancaba (si no arranca, se le contesta con error a esa)
     private var pendingUid: String? = null
 
+    // El «foco de audio»: al leer en voz alta se pide (la música de otra app se calla) y, si otra lo toma (una llamada, el navegador
+    // del coche, otra app que suena), la lectura se pausa en vez de seguir sonando por encima.
+    private var foco: android.media.AudioFocusRequest? = null
+    private val alCambiarFoco = android.media.AudioManager.OnAudioFocusChangeListener { c ->
+        if (c == android.media.AudioManager.AUDIOFOCUS_LOSS || c == android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT || c == android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+            runOnUiThread { if (::web.isInitialized && !webMuerta) web.evaluateJavascript("window.atrioVozPausa && atrioVozPausa()", null) }
+    }
+    // (se suelta un momento después de callar: saltar de frase calla y vuelve a hablar, y soltarlo ahí dejaría sonar la música un instante)
+    private val soltarFoco = Runnable { sueltaFoco() }
+    private fun pideFoco() {
+        handler.removeCallbacks(soltarFoco)
+        if (foco != null) return
+        val am = getSystemService(AUDIO_SERVICE) as? android.media.AudioManager ?: return
+        val r = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            .setOnAudioFocusChangeListener(alCambiarFoco, android.os.Handler(mainLooper)).build()
+        if (runCatching { am.requestAudioFocus(r) }.getOrNull() == android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED) foco = r
+    }
+    private fun sueltaFoco() {
+        val r = foco ?: return; foco = null
+        runCatching { (getSystemService(AUDIO_SERVICE) as? android.media.AudioManager)?.abandonAudioFocusRequest(r) }
+    }
+
     private fun speakNow(text: String, uid: String, rate: Float, lang: String) {
         val t = tts
         if (t == null || !ttsReady) {
@@ -85,6 +108,7 @@ class LectorActivity : ComponentActivity() {
         val loc = java.util.Locale.forLanguageTag(lang.ifBlank { "es" })
         if (t.isLanguageAvailable(loc) >= android.speech.tts.TextToSpeech.LANG_AVAILABLE && t.voice?.locale?.language != loc.language) t.language = loc
         t.setSpeechRate(rate.coerceIn(0.5f, 2.5f))
+        pideFoco()
         // Android no lee de una vez más de getMaxSpeechInputLength() letras: una frase larguísima va en trozos
         // (solo el último lleva el id que espera el lector; los de antes no los mira)
         val max = (android.speech.tts.TextToSpeech.getMaxSpeechInputLength() - 1).coerceAtLeast(100)
@@ -131,6 +155,8 @@ class LectorActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Si Android cerró la app por detrás y la restaura, el libro se abre donde ibas, no otra vez en el subrayado desde el que se abrió
+        if (savedInstanceState != null) intent.removeExtra("goto")
         // Con un libro abierto, la versión nueva no se instala (Android cerraría la app y te sacaría del libro)
         Actualizador.ocupada++
         id = intent.getStringExtra("id").orEmpty()
@@ -366,9 +392,7 @@ class LectorActivity : ComponentActivity() {
      */
     private fun ajustesDe(o: JSONObject): JSONObject {
         val base = runCatching { JSONObject(getSharedPreferences("lector", MODE_PRIVATE).getString("ajustes", "{}") ?: "{}") }.getOrElse { JSONObject() }
-        base.remove("pdfTexto"); base.remove("pdfForzar")   // el formato del PDF (texto adaptable o página) es de cada libro, no un punto de partida para los demás
-        o.optJSONObject("settings")?.let { b -> for (k in b.keys()) base.put(k, b.get(k)) }
-        return base
+        return AjustesLector.paraAbrir(base, o.optJSONObject("settings"))
     }
 
     /** Dónde se abre el libro: lo más lejos que has llegado en cualquier dispositivo (o, si no hay, donde lo dejaste aquí). */
@@ -391,7 +415,8 @@ class LectorActivity : ComponentActivity() {
     @Volatile private var volumeTurns = true
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (!volumeTurns) return super.onKeyDown(keyCode, event)
+        // (el WebView se monta después del primer fotograma: una tecla de volumen en ese medio segundo cerraba la app)
+        if (!volumeTurns || !::web.isInitialized) return super.onKeyDown(keyCode, event)
         // Volumen para pasar página
         if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) { web.evaluateJavascript("window.atrioPage && atrioPage(1)", null); return true }
         if (keyCode == KeyEvent.KEYCODE_VOLUME_UP) { web.evaluateJavascript("window.atrioPage && atrioPage(-1)", null); return true }
@@ -577,6 +602,7 @@ class LectorActivity : ComponentActivity() {
     override fun onDestroy() {
         ambito.coroutineContext[kotlinx.coroutines.Job]?.cancel()
         tts?.stop(); tts?.shutdown(); tts = null
+        sueltaFoco()
         handler.removeCallbacksAndMessages(null)
         if (!webMuerta && ::web.isInitialized) { (web.parent as? android.view.ViewGroup)?.removeView(web); web.destroy() }
         Actualizador.ocupada = (Actualizador.ocupada - 1).coerceAtLeast(0)
@@ -597,9 +623,18 @@ class LectorActivity : ComponentActivity() {
 
     /** Lo que la página del lector puede pedirle a la app. */
     inner class Bridge {
+        /** Los subrayados y marcadores que conoce la página (lo que se le dio al abrir o lo último que guardó): ver [MezclaLectura.actualizar]. */
+        private val conoce = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
+        private fun guardaLista(campo: String, json: String) {
+            val lista = org.json.JSONArray(json)
+            edit { MezclaLectura.actualizar(it, campo, lista, conocidas = conoce[campo]) }
+            conoce[campo] = MezclaLectura.conocidas(lista)
+        }
+
         @JavascriptInterface
         fun state(): String {
             val o = EstadoLectura.estado(this@LectorActivity, id)
+            conoce["notes"] = MezclaLectura.conocidas(o.optJSONArray("notes")); conoce["marks"] = MezclaLectura.conocidas(o.optJSONArray("marks"))
             // Donde se abre el libro es el sitio de referencia para saber si luego das un salto largo
             ancla = empiezaEn(o).second; preguntado = false
             // (cómo va el objetivo de hoy al abrir: si ya estaba cumplido, Mau no lo celebra otra vez)
@@ -678,18 +713,29 @@ class LectorActivity : ComponentActivity() {
             subirEnSeguida()
         }
 
-        /** Los ajustes valen para este libro y como punto de partida para los siguientes. */
+        /**
+         * Los ajustes valen para este libro y como punto de partida para los siguientes. El brillo no: es de este dispositivo (ni se guarda
+         * con el libro ni viaja). Y solo se sube algo cuando ha cambiado algo que viaja: mover el brillo no vuelve a subir los ajustes ni
+         * les pone hora nueva (ganarían a un cambio más reciente hecho en otro dispositivo).
+         */
         @JavascriptInterface
         fun saveSettings(json: String) {
-            edit { it.put("settings", JSONObject(json)).put("settingsAt", System.currentTimeMillis()) }
-            getSharedPreferences("lector", MODE_PRIVATE).edit().putString("ajustes", runCatching { JSONObject(json).apply { remove("pdfTexto"); remove("pdfForzar") }.toString() }.getOrDefault(json))
-                .putLong("ajustesAt", System.currentTimeMillis()).apply()
+            val todos = runCatching { JSONObject(json) }.getOrNull() ?: return
+            val ahora = System.currentTimeMillis()
+            val delLibro = AjustesLector.delLibro(todos)
+            var cambiaLibro = false
+            edit { if (!AjustesLector.iguales(it.optJSONObject("settings"), delLibro)) { cambiaLibro = true; it.put("settings", delLibro).put("settingsAt", ahora) } }
+            val p = getSharedPreferences("lector", MODE_PRIVATE)
+            val antes = runCatching { JSONObject(p.getString("ajustes", "{}") ?: "{}") }.getOrNull()
+            val nuevos = JSONObject(json).apply { remove("pdfTexto"); remove("pdfForzar") }
+            val cambiaViaja = !AjustesLector.iguales(antes, nuevos, AjustesLector.PROPIOS)
+            p.edit().putString("ajustes", nuevos.toString()).apply { if (cambiaViaja) putLong("ajustesAt", ahora) }.apply()
             // Lo que eliges aquí llega también a tus otros dispositivos
-            SincroP.cambio(applicationContext)
+            if (cambiaLibro || cambiaViaja) SincroP.cambio(applicationContext)
         }
 
         @JavascriptInterface
-        fun saveAnnotations(json: String) = edit { MezclaLectura.actualizar(it, "notes", org.json.JSONArray(json)) }
+        fun saveAnnotations(json: String) = guardaLista("notes", json)
 
         /** Lo que llevas leído de este libro (tiempo total y por día). */
         @JavascriptInterface
@@ -728,10 +774,10 @@ class LectorActivity : ComponentActivity() {
         fun speak(text: String, id: String, rate: Double, lang: String) = runOnUiThread { speakNow(text, id, rate.toFloat(), lang) }
 
         @JavascriptInterface
-        fun stopSpeaking() = runOnUiThread { pending = null; tts?.stop() }
+        fun stopSpeaking() = runOnUiThread { pending = null; tts?.stop(); handler.removeCallbacks(soltarFoco); handler.postDelayed(soltarFoco, 1500) }
 
         @JavascriptInterface
-        fun saveBookmarks(json: String) = edit { MezclaLectura.actualizar(it, "marks", org.json.JSONArray(json)) }
+        fun saveBookmarks(json: String) = guardaLista("marks", json)
 
         /** El brillo del lector (en la escala de la barra, 0–1), puesto en su ventana mientras lees; -1: el del móvil. */
         @JavascriptInterface

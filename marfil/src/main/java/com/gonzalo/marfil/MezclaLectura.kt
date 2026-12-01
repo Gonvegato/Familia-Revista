@@ -25,12 +25,24 @@ object MezclaLectura {
 
     private fun sinMod(n: JSONObject) = JSONObject(n.toString()).apply { remove("mod") }.toString()
 
+    /** Lo que la página del lector conoce de una lista (clave → contenido sin hora), para [actualizar]. */
+    fun conocidas(a: JSONArray?): Map<String, String> {
+        val m = HashMap<String, String>()
+        if (a != null) for (i in 0 until a.length()) a.optJSONObject(i)?.let { m[clave(it)] = sinMod(it) }
+        return m
+    }
+
     /**
      * Antes de guardar la lista que manda el lector ([campo]: «notes» o «marks»): a lo nuevo o editado se le pone la hora de
      * ahora («mod») y lo que ya no está se apunta como borrado («borr_notes» / «borr_marks»).
+     *
+     * [conocidas]: lo que la página tenía (al abrir el libro o tras su último guardado). Con el libro abierto, el estado de disco puede
+     * haber recibido subrayados de otro dispositivo que la página no ha visto: esos no vienen en su lista, pero NO los ha borrado nadie,
+     * así que se conservan (antes se daban por borrados y el borrado subía a la cuenta). Igual con uno editado fuera que la página
+     * manda tal como lo conocía: se queda el de fuera. Sin [conocidas] (null), como antes: lo que no viene, se borra.
      */
-    fun actualizar(st: JSONObject, campo: String, nuevas: JSONArray, ahora: Long = System.currentTimeMillis()) {
-        val antes = HashMap<String, JSONObject>()
+    fun actualizar(st: JSONObject, campo: String, nuevas: JSONArray, ahora: Long = System.currentTimeMillis(), conocidas: Map<String, String>? = null) {
+        val antes = LinkedHashMap<String, JSONObject>()
         st.optJSONArray(campo)?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.let { antes[clave(it)] = it } }
         val borr = JSONObject(st.optJSONObject("borr_$campo")?.toString() ?: "{}")
         val vistas = HashSet<String>()
@@ -44,11 +56,16 @@ object MezclaLectura {
             when {
                 o == null -> x.put("mod", n.optLong("mod", 0L).takeIf { it > 0 } ?: ahora)
                 sinMod(o) == sinMod(n) -> x.put("mod", o.optLong("mod", n.optLong("created")))
+                // (la página lo manda como lo conocía y en disco hay otra cosa: lo cambió otro dispositivo, y gana ese)
+                conocidas != null && conocidas[k] == sinMod(n) -> { salida.put(JSONObject(o.toString())); continue }
                 else -> x.put("mod", ahora)
             }
             salida.put(x)
         }
-        for (k in antes.keys) if (k !in vistas) borr.put(k, ahora)
+        for ((k, o) in antes) if (k !in vistas) {
+            if (conocidas == null || k in conocidas) borr.put(k, ahora)
+            else salida.put(JSONObject(o.toString()))   // llegó de otro dispositivo con el libro abierto: la página no lo ha quitado
+        }
         for (k in borr.keys().asSequence().toList()) if (ahora - borr.optLong(k) > OLVIDO) borr.remove(k)
         st.put(campo, salida)
         if (borr.length() > 0) st.put("borr_$campo", borr) else st.remove("borr_$campo")

@@ -494,7 +494,12 @@ window.atrioPausa = on => {
     if (on) { sumar(ahora()); enPausa = true; racha = 0; mauRacha(); try { A.saveStats(JSON.stringify(stats)) } catch (e) { } }
     else if (enPausa) { enPausa = false; activo = ahora(); racha = 0; mauRacha() }
 }
-document.addEventListener('visibilitychange', () => window.atrioPausa(document.hidden))
+// (con la voz leyendo, apagar la pantalla no para el contador: escuchar el libro también es leerlo)
+document.addEventListener('visibilitychange', () => {
+    let oyendo = false; try { oyendo = vozOn && !vozPaused } catch (e) { }
+    if (document.hidden && oyendo) return
+    window.atrioPausa(document.hidden)
+})
 window.addEventListener('pagehide', () => window.atrioPausa(true))
 document.addEventListener('pointerdown', mueve, true)
 function track(detail) {
@@ -607,7 +612,15 @@ function onRelocate({ detail }) {
 }
 $('#p-barra').addEventListener('pointerdown', () => { if (!vuelta || vuelta.pasos > 0) saltoDesde(); arrastra = true })
 $('#p-barra').addEventListener('change', () => { arrastra = false })
-$('#p-barra').addEventListener('input', e => { e.target.style.setProperty('--leido', e.target.value); view?.goToFraction(parseFloat(e.target.value)) })
+// Arrastrar la barra: se va al último sitio pedido, de uno en uno. Antes cada paso del arrastre lanzaba su salto sin esperar al
+// anterior y ganaba el que acababa el último (no el último pedido): soltabas en el 10 % y te quedabas en el 53 %.
+let barraPide = null, barraYendo = false
+async function barraVe() {
+    if (barraYendo) return
+    barraYendo = true
+    try { while (barraPide !== null) { const v = barraPide; barraPide = null; try { await view?.goToFraction(v) } catch (e) { } } } finally { barraYendo = false }
+}
+$('#p-barra').addEventListener('input', e => { e.target.style.setProperty('--leido', e.target.value); barraPide = parseFloat(e.target.value); barraVe() })
 
 /** El capítulo (o la página del PDF) que se ve. */
 const idxAhora = () => last?.section?.current ?? last?.index ?? null
@@ -769,8 +782,11 @@ function botonesDeCapitulo(doc, index) {
 
 function onLoad({ detail: { doc, index } }) {
     // Para las pruebas automáticas (el libro va en un shadow DOM cerrado)
-    ;(window.__docs ||= []).push({ doc, index })
+    // (solo los que siguen vivos: antes se quedaba aquí cada capítulo o página cargada, y con él todo su contenido, toda la sesión)
+    window.__docs = (window.__docs || []).filter(d => d.index !== index && d.doc?.defaultView)
+    window.__docs.push({ doc, index })
     window.__view = view
+    for (const [i, d] of [...docs]) if (!d.defaultView) { rangeCache.delete(d); docs.delete(i) }
     docs.set(index, doc)
     // Nada de la selección del navegador (con sus asas): mantener pulsado lo lleva el lector (también en PDF)
     const stl = doc.createElement('style')
@@ -940,7 +956,6 @@ function onLoad({ detail: { doc, index } }) {
             if (!$('#palabra').classList.contains('oculta')) { hideWord(); return }
             if (selection) { hideSel(); return }
             if ($('#panel').classList.contains('on')) { closePanel(); return }
-            if (pend) return
             // Tocar un subrayado: su nota, copiarlo, compartirlo o quitarlo
             if (hit) { showSel({ mode: 'edit', note: hit.note, y: yOf(doc, hit.range) }); return }
             // PDF: tocar nunca pasa de página (las páginas, deslizando)
@@ -952,6 +967,8 @@ function onLoad({ detail: { doc, index } }) {
                 if (x < w * 0.27) { if (unaMano) view.next(); else view.goLeft(); if (chromeOn) showChrome(false); return }
                 if (x > w * 0.73) { if (unaMano) view.next(); else view.goRight(); if (chromeOn) showChrome(false); return }
             }
+            // (con un subrayado a medias se puede pasar página tocando los lados, para acabarlo más adelante; lo demás no hace nada)
+            if (pend) return
             // El menú: tocando en el centro de verdad (la zona del medio, ni bordes ni arriba ni abajo); con el menú
             // abierto, tocar en cualquier sitio lo cierra
             if (chromeOn) { showChrome(false); return }
@@ -1919,6 +1936,8 @@ function vozPause() {
     if (vozPaused) A.stopSpeaking(); else vozSay()
     drawVoz()
 }
+/** La app pide pausar la voz (otra app ha tomado el sonido: una llamada, el navegador del coche, música). */
+window.atrioVozPausa = () => { if (vozOn && !vozPaused) vozPause() }
 function vozSkip() { if (!vozOn || !voz) return; A.stopSpeaking(); vozPaused = false; voz.i++; vozSay(); drawVoz() }
 function vozStop() {
     vozOn = false; vozPaused = false; voz = null
