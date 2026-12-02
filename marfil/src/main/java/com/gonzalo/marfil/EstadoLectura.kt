@@ -35,6 +35,27 @@ object EstadoLectura {
         LecturaNube.cambio(ctx, id)
     }
 
+    /**
+     * Sacar a mano un libro de «Leído» (para releerlo, o porque se marcó antes de tiempo). Lo leído ya no es «lo más lejos que llegaste»
+     * (el final, de la primera vez), sino donde estás: si estabas en el final, el principio. Sin esto, la primera vez que el lector
+     * guardaba algo el libro volvía solo a «Leído», con fecha de hoy y una lectura más. Es una posición fijada a mano («Voy por aquí»):
+     * viaja a tus otros dispositivos.
+     */
+    fun sacaDeLeido(ctx: Context, l: Libro, nuevo: Estado, ahora: Long = System.currentTimeMillis()): Libro {
+        val o = estado(ctx, l.id)
+        if (o.length() == 0) return l.copy(estado = nuevo).also { Biblioteca.poner(it) }   // nunca se ha abierto en el lector: no hay nada que mover
+        if (o.optDouble("fraction", 0.0) >= 0.985) { o.remove("cfi"); o.put("fraction", 0.0); o.put("label", "") }
+        val fr = o.optDouble("fraction", 0.0)
+        o.put("bestCfi", o.optString("cfi")).put("bestFrac", fr).put("bestLabel", o.optString("label")).put("bestSet", ahora).put("read", ahora)
+        o.remove("enSalto")
+        val n = l.copy(estado = nuevo, fraccion = fr.toFloat(), fraccionFijada = ahora)
+        Biblioteca.poner(n)
+        o.put("syncAt", ahora)
+        prefs(ctx).edit().putString(l.id, o.toString()).apply()
+        LecturaNube.cambio(ctx, l.id)
+        return n
+    }
+
     /** Lo que llega de otro dispositivo: se guarda sin volver a subirlo. */
     /** Al cerrar el libro: la ficha, exactamente como queda (lo leído al día aunque no haya pasado el 2 %). */
     fun alCerrar(ctx: Context, id: String) { alDia(ctx, id, estado(ctx, id), forzar = true); LecturaNube.yaMismo(ctx, id) }

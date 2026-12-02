@@ -298,7 +298,8 @@ fun PantFicha(id: String, alCerrar: () -> Unit, alLeer: (Libro) -> Unit, apertur
                         Box(Modifier.weight(1f).fillMaxHeight().pulsable(hundido = 0.94f, vibra = null) {
                             if (e == l.estado) return@pulsable
                             val antes = l
-                            Biblioteca.poner(l.copy(estado = e))
+                            // (sacarlo de «Leído» a mano también mueve lo leído: si no, al abrirlo volvía solo a «Leído»)
+                            if (l.estado == Estado.LEIDO) EstadoLectura.sacaDeLeido(ctx, l, e) else Biblioteca.poner(l.copy(estado = e))
                             if (e == Estado.LEIDO) {
                                 com.gonzalo.familia.Vibra.hecho(vista)
                                 ambito.launch { sello.snapTo(0f); sello.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.62f, stiffness = 520f)) }

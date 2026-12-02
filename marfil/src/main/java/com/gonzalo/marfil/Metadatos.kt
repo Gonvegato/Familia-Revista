@@ -62,6 +62,9 @@ object Metadatos {
         var conArchivo = ahora.copy(uri = Uri.fromFile(destino).toString(), archivo = nombre)
         Paginas.deArchivo(destino, nombre)?.let { (n, o) -> conArchivo = Paginas.conPaginas(conArchivo, n, o) }
         Biblioteca.poner(conArchivo)
+        // Si el libro ya estaba en tu nube con otro archivo (lo has cambiado por uno bueno), ese se olvida: así se sube este. Antes la nube se
+        // quedaba con el viejo y tus otros dispositivos seguían bajándolo. (Si lo que has puesto es el mismo que bajaste, vuelve a subirse: da igual.)
+        if (Biblioteca.nube(l.id) != null && !l.enOtroDispositivo) Biblioteca.quitarNube(l.id)
         // (la portada NO se saca del archivo: si no la has puesto tú, el libro lleva su tapa de color con la letra)
         return conArchivo
     }

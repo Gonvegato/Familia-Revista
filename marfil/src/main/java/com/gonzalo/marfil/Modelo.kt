@@ -329,6 +329,9 @@ object Biblioteca {
         col?.cambia(id, mapOf("nube" to m))
     }
 
+    /** El archivo del libro ha cambiado aquí (otro archivo): se olvida el de la nube para que se suba el nuevo. */
+    fun quitarNube(id: String) { col?.cambia(id, mapOf("nube" to "")) }
+
     fun nube(id: String): NubeLibro? = col?.nodo(id)?.mapa("nube")?.let { m -> NubeLibros.deJson(JSONObject(m)) }
 
     /** Lo que Azabache dice de este libro: su nota (0–100; 0 = sin valorar) y su reseña. */

@@ -54,6 +54,20 @@ object NubeLibros {
 
     private fun seguro(s: String) = s.replace(Regex("""[\\/:*?"<>|\u0000-\u001f]+"""), " ").replace(Regex("\\s+"), " ").trim().trimEnd('.').take(80).trim().ifBlank { "Sin nombre" }
 
+    /**
+     * El nombre de la carpeta y del archivo de un libro en tu nube: su título; si otro libro tuyo se titula igual, con el autor; y si
+     * aun así coinciden (dos ediciones), con unas letras de su clave. Antes era solo el título: dos «Cuentos completos» compartían
+     * carpeta y archivo, el segundo sobrescribía al primero y en tu otro dispositivo se bajaba el libro equivocado.
+     */
+    fun nombreEnNube(l: Libro, todos: List<Libro>): String {
+        val t = seguro(l.titulo)
+        val mismos = todos.filter { it.id != l.id && seguro(it.titulo).equals(t, ignoreCase = true) }
+        if (mismos.isEmpty()) return t
+        val conAutor = if (l.autor.isBlank()) t else seguro("${l.titulo} - ${l.autor}")
+        val chocan = l.autor.isBlank() || mismos.any { (if (it.autor.isBlank()) seguro(it.titulo) else seguro("${it.titulo} - ${it.autor}")).equals(conAutor, ignoreCase = true) }
+        return if (chocan) "$conAutor [${MezclaLectura.kid(l.id).take(6)}]" else conAutor
+    }
+
     /** Si una subida o una bajada falla, no se vuelve a intentar sola hasta pasado este rato (a mano, siempre). */
     private const val ESPERA_FALLO = 30 * 60_000L
     private fun falloReciente(c: Context, que: String, id: String) = System.currentTimeMillis() - prefs(c).getLong("fallo-$que:$id", 0L) < ESPERA_FALLO
@@ -80,10 +94,11 @@ object NubeLibros {
             for (l in porSubir(c, aMano)) {
                 val f = archivo(l) ?: continue
                 val ext = (l.archivo.substringAfterLast('.', "").ifBlank { f.extension }).lowercase().take(5).ifBlank { "epub" }
-                val nombre = "${seguro(l.titulo)}.$ext"
+                val base = nombreEnNube(l, Biblioteca.propios())
+                val nombre = "$base.$ext"
                 try {
                     aviso("Subiendo $nombre…")
-                    val sub = KDrive.subeDual(c, "Lyra/Libros/${seguro(l.titulo)}", nombre, f.length()) { f.inputStream() }
+                    val sub = KDrive.subeDual(c, "Lyra/Libros/$base", nombre, f.length()) { f.inputStream() }
                     registrar(c, l, NubeLibro(sub.kdId, nombre, f.length(), sub.gdId))
                     quitaFallo(c, "s", l.id)
                     n++
