@@ -30,7 +30,7 @@ on:
   workflow_dispatch:
     inputs:
       objetivo:
-        description: 'Qué publicar (todo, android, escritorio, o una app: azabache, hiedra, marfil, seskobo, cobalto, mostaza, cobre, ammit, ptah, cosmos)'
+        description: 'Qué publicar (todo, android, escritorio, windows —solo los .msi—, o una app: azabache, hiedra, marfil, seskobo, cobalto, mostaza, cobre, ammit, ptah, cosmos)'
         required: true
         default: 'todo'
         type: choice
@@ -38,6 +38,7 @@ on:
           - todo
           - android
           - escritorio
+          - windows
           - azabache
           - hiedra
           - marfil
@@ -62,6 +63,7 @@ jobs:
     outputs:
       android: ${{ steps.plan.outputs.android }}
       escritorio: ${{ steps.plan.outputs.escritorio }}
+      windows: ${{ steps.plan.outputs.windows }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -71,11 +73,13 @@ jobs:
           OBJ="${{ github.event.inputs.objetivo }}"
           ANDROID=""
           ESCRITORIO=""
+          WINDOWS=""
           if [ -n "$OBJ" ]; then
             case "$OBJ" in
               todo)       ANDROID="azabache hiedra marfil seskobo cobalto mostaza cobre ammit ptah cosmos"; ESCRITORIO="si" ;;
               android)    ANDROID="azabache hiedra marfil seskobo cobalto mostaza cobre ammit ptah cosmos" ;;
               escritorio) ESCRITORIO="si" ;;
+              windows)    WINDOWS="si" ;;   # (solo los .msi: para repetir su subida sin volver a subir los de Mac y Linux)
               *)          ANDROID="$OBJ" ;;
             esac
           else
@@ -97,6 +101,7 @@ jobs:
           ANDROID="$(echo "$ANDROID" | xargs)"
           echo "android=$ANDROID" >> "$GITHUB_OUTPUT"
           echo "escritorio=$ESCRITORIO" >> "$GITHUB_OUTPUT"
+          echo "windows=$WINDOWS" >> "$GITHUB_OUTPUT"
           echo "Plan → Android=[$ANDROID] Escritorio=[$ESCRITORIO]"
 
   android:
@@ -238,8 +243,12 @@ jobs:
   # Lo mismo en Windows: los instaladores .msi (solo se pueden hacer en Windows), a la misma carpeta «versiones»
   escritorio-windows:
     needs: detectar
-    if: needs.detectar.outputs.escritorio == 'si'
+    if: needs.detectar.outputs.escritorio == 'si' || needs.detectar.outputs.windows == 'si'
     runs-on: windows-latest
+    env:
+      # La consola de Windows no es UTF-8: el guion de subida escribe «→» y «…» y con eso se caía tras subir el primer .msi
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
     defaults:
       run:
         shell: bash

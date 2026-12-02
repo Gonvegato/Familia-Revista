@@ -115,12 +115,14 @@ jobs:
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $nombres = @{ hiedra = 'Orion'; marfil = 'Lyra'; cobalto = 'Nova'; azabache = 'Polaris'; mostaza = 'Sirius'; cobre = 'Pulsar' }
           $fallos = 0
-          foreach ($a in $nombres.Keys) {
-            $A = $nombres[$a]
-            $exe = "escritorio/$a/build/compose/binaries/main/app/$A/$A.exe"
+          # (PowerShell no distingue mayúsculas en los nombres de variable: con $a y $A, la segunda pisaba a la primera y se buscaba
+          # «escritorio/Orion/…» en vez de «escritorio/hiedra/…»)
+          foreach ($modulo in $nombres.Keys) {
+            $A = $nombres[$modulo]
+            $exe = "escritorio/$modulo/build/compose/binaries/main/app/$A/$A.exe"
             if (-not (Test-Path $exe)) { Write-Host "::error::No está $exe"; $fallos++; continue }
             # (sus datos, en una carpeta de pruebas: no toca nada del equipo)
-            $env:FAMILIA_DIR = Join-Path $env:RUNNER_TEMP "familia-$a"
+            $env:FAMILIA_DIR = Join-Path $env:RUNNER_TEMP "familia-$modulo"
             $p = Start-Process -FilePath $exe -PassThru
             Start-Sleep -Seconds 25
             if ($p.HasExited) { Write-Host "::error::$A se ha cerrado sola (código $($p.ExitCode))"; $fallos++; continue }
