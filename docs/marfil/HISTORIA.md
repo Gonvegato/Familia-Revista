@@ -5,6 +5,20 @@ La app de leer del móvil. Hermana de [Jonsu](https://github.com/Gonvegato/azaba
 (`com.gonzalo.marfil`), así que conviven en el mismo móvil. Aquí se **añaden y se leen** los libros (EPUB, PDF y cómics); Jonsu los
 refleja para valorarlos, y los escritos de Thot se leen aquí.
 
+## 0.25.0 (Lyra) — subrayar arrastrando, y «Voy por aquí» que no caduca
+
+- **Subrayar arrastrando.** Mantén pulsada una palabra y, sin soltar, lleva el dedo hasta la última: el tramo se va marcando y al soltar
+  queda subrayado, con su barra (nota, copiar, buscar, compartir, quitar). Eran cuatro pasos («Subrayar» → «mantén pulsada la última
+  palabra»…), que siguen ahí para un subrayado que pasa de página. Mantener sin mover sigue enseñando la palabra. (Leyendo hacia abajo,
+  donde arrastrar es desplazar, se sigue subrayando como antes.)
+- **«Voy por aquí» se queda.** Tras un salto largo (del 99 % al 1 %), la pregunta era un aviso de 12 segundos: si no lo veías, lo que
+  leyeras desde ahí no contaba y al reabrir el libro volvías al final. Ahora se queda abajo mientras sigas en el salto, con el sitio por
+  el que vas, y se quita sola si vuelves cerca de donde estabas.
+- **«Lo dejaste en el 12 % · Ir allí».** Si cierras el libro en mitad de un salto sin confirmar, al abrirlo (donde ibas de verdad) se
+  ofrece ir a donde lo dejaste.
+- Las casillas de las barras de acciones (subrayado y palabra) dan a cada texto su margen: en un móvil estrecho «Compartir» quedaba a
+  1 px del borde de la suya. Y el aviso «Subrayado» ya no sale encima de la cita de la propia barra.
+
 ## 0.24.1 (Lyra) — el brillo del lector, bien
 
 - Deslizar por el borde izquierdo cambia el brillo poco a poco desde el que hay, sin saltos: la franja es más ancha (un 8 % de la

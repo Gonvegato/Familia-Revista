@@ -22,11 +22,14 @@ android {
         buildConfigField("boolean", "SESKOBO", sesKobo.toString())
         minSdk = 29
         targetSdk = 35
-        versionCode = 80
-        versionName = "0.24.1"
+        // (el código, en un solo sitio: LyraKobo saca el suyo de este. Estaba escrito dos veces a mano, y subir uno sin el otro publicaba
+        // una LyraKobo con nombre nuevo y código viejo, que Android rechaza y el actualizador volvía a bajar sin fin)
+        val codigo = 81
+        versionCode = codigo
+        versionName = "0.25.0"
         // (LyraKobo lleva su propia revisión: código = el de Lyra × 100 + la revisión, para poder actualizarla sin tocar la normal)
         val revisionKobo = 2
-        if (sesKobo) { versionNameSuffix = "-kobo.$revisionKobo"; versionCode = 80 * 100 + revisionKobo }
+        if (sesKobo) { versionNameSuffix = "-kobo.$revisionKobo"; versionCode = codigo * 100 + revisionKobo }
         // Solo los procesadores que se usan (el traductor del diccionario pesa ~16 MB por cada uno): móviles y tablets (arm64) y Waydroid en el PC (x86_64)
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }

@@ -98,8 +98,24 @@ function aviso(t, deshacer, etiqueta = 'Deshacer', ms) {
  * La app avisa de un salto largo (del 98 % al 2 %, o al revés): «¿vas por aquí?». Con «Voy por aquí», esta posición pasa a ser la tuya
  * de verdad (aunque sea menos de lo que llegaste) en todos tus dispositivos. Si no, se queda como estaba y el salto no cuenta.
  */
-window.atrioSalto = (de, a) => aviso(`Has saltado del ${de} % al ${a} %. ¿Vas por aquí de verdad?`,
-    () => { if (last) { A.fijarPosicion(last.cfi || '', last.fraction || 0, label()); aviso('Marcado: vas por el ' + pct(last.fraction)) } }, 'Voy por aquí', 12000)
+// La pregunta se QUEDA mientras sigas en el salto (antes era un aviso de 12 segundos: si no lo veías, lo que leyeras desde ahí no contaba
+// y al reabrir el libro volvías al final). Se quita al decir «Voy por aquí» o al volver cerca de donde estabas ([atrioSaltoFin]).
+window.atrioSalto = (de, a) => {
+    let b = $('#salto')
+    if (!b) {
+        b = document.createElement('div'); b.id = 'salto'; b.className = 'salto'
+        b.innerHTML = '<span></span><button>Voy por aquí</button>'
+        b.querySelector('button').onclick = e => {
+            e.stopPropagation()
+            if (last) { A.fijarPosicion(last.cfi || '', last.fraction || 0, label()); aviso('Marcado: vas por el ' + pct(last.fraction)) }
+            window.atrioSaltoFin()
+        }
+        document.body.append(b)
+    }
+    b.querySelector('span').textContent = `Has saltado del ${de} % al ${a} %`
+    b.classList.remove('oculta'); document.body.classList.add('con-salto')
+}
+window.atrioSaltoFin = () => { $('#salto')?.classList.add('oculta'); document.body.classList.remove('con-salto') }
 const saveSettings = () => A.saveSettings(JSON.stringify(S))
 // Lyra 0.24.1: el brillo es del lector (S.brightness, de cada dispositivo; -1 = el del móvil, sin tocarlo). Se cambia
 // deslizando por el borde izquierdo o en Letra y página → Brillo, y se queda puesto mientras lees (sin saltos al soltar).
@@ -247,6 +263,12 @@ async function abrir() {
         }
     }
     paso = 'listo'
+    // Cerraste el libro en mitad de un salto sin confirmar (releyendo el principio, mirando el mapa…): se ha abierto donde ibas de
+    // verdad, y aquí se ofrece volver a donde lo dejaste. (Un momento después: las recolocaciones del arranque ya han pasado.)
+    if (st.dejado?.cfi && !st.goto) setTimeout(() => {
+        vuelta = { cfi: st.dejado.cfi, fraction: st.dejado.fraction || 0, pasos: -1, texto: 'Lo dejaste en el ' + pct(st.dejado.fraction) + ' · Ir allí' }
+        pintaVuelta()
+    }, 900)
     // Leyendo hacia abajo, los botones de volumen no pasan página (son el volumen de siempre)
     volumen()
     $('#carga').classList.add('fuera')
@@ -671,7 +693,7 @@ function pintaVuelta() {
         document.body.append(b)
     }
     b.classList.toggle('oculta', !vuelta)
-    if (vuelta) b.textContent = '← Volver a donde estabas (' + pct(vuelta.fraction) + ')'
+    if (vuelta) b.textContent = vuelta.texto || '← Volver a donde estabas (' + pct(vuelta.fraction) + ')'
 }
 /** Ir a un sitio del libro desde un panel: con la vuelta preparada. */
 function irA(target) { saltoDesde(); closePanel(); return view.goTo(target) }
@@ -679,7 +701,7 @@ function irA(target) { saltoDesde(); closePanel(); return view.goTo(target) }
 // ---------------------------------------------------------------- Mau
 // Mau (el gato de la app) se sienta abajo: mientras hay algo abierto ahí (el menú, un panel, una nota al pie, la barra de un
 // subrayado o de la voz…), no sale, para no taparlo. Se le avisa solo cuando cambia.
-const MAU_OCULTA = ['#abajo', '#sel', '#palabra', '#pend', '#imagen', '#voz'], MAU_ON = ['#pie', '#panel']
+const MAU_OCULTA = ['#abajo', '#sel', '#palabra', '#pend', '#imagen', '#voz', '#salto'], MAU_ON = ['#pie', '#panel']
 let mauTapado = null
 function miraMau() {
     const t = MAU_OCULTA.some(q => { const el = $(q); return el && !el.classList.contains('oculta') }) ||
@@ -812,6 +834,9 @@ function onLoad({ detail: { doc, index } }) {
     let ultimoToque = null, tapT = 0
     // Brillo: deslizar arriba o abajo por el borde izquierdo de la pantalla (como en los lectores de tinta)
     let edge = false, glow = null, glowY = 0, glowV = -1
+    // Mantener pulsada una palabra y ARRASTRAR hasta otra: se subraya el tramo al soltar (sin pasar por «Subrayar desde aquí» y
+    // «mantén pulsada la última»). { start, end, activo, x, y }
+    let arrastre = null
     // Pellizcar con dos dedos (libros de texto): la letra más grande o más pequeña
     let pinch = null
     const dist2 = ts => Math.hypot(ts[0].clientX - ts[1].clientX, ts[0].clientY - ts[1].clientY)
@@ -819,12 +844,14 @@ function onLoad({ detail: { doc, index } }) {
     win.addEventListener('touchstart', e => {
         if (e.touches.length === 2 && !isPDF) {
             clearTimeout(holdTimer); holding = false; edge = false; glow = null
+            if (arrastre?.activo) unmark()
+            arrastre = null
             pinch = { d0: dist2(e.touches) || 1, size0: S.size, size: S.size }
             e.stopPropagation(); return
         }
         const t = e.touches[0]
         t0 = t ? { x: t.clientX, y: t.clientY, time: e.timeStamp } : null
-        swiped = false; held = false; holding = false
+        swiped = false; held = false; holding = false; arrastre = null
         // (leyendo hacia abajo, el borde también sirve para desplazar: ahí no se toca el brillo; con el menú abierto,
         // deslizar hacia abajo es para cerrarlo. La franja: un 8 % del ancho, entre 40 y 64 px: más estrecha se la come
         // el gesto de «atrás» de Android; más ancha, en la tableta serían centímetros de página)
@@ -833,7 +860,10 @@ function onLoad({ detail: { doc, index } }) {
         clearTimeout(holdTimer)
         if (t && e.touches.length === 1 && !desplaza()) holdTimer = setTimeout(() => {
             holding = true; held = true
+            const acabando = !!pend
             onHold(doc, index, t0.x, t0.y)
+            // (si ha salido la palabra, desde ella se puede arrastrar; si se estaba acabando un subrayado a la antigua, no)
+            if (!acabando && palabra) arrastre = { start: palabra.range.cloneRange(), end: null, activo: false, x: t0.x, y: t0.y }
         }, 450)
     }, { capture: true, passive: true })
     win.addEventListener('touchmove', e => {
@@ -862,6 +892,19 @@ function onLoad({ detail: { doc, index } }) {
                 e.stopPropagation()
             }
         }
+        // Arrastrando desde la palabra pulsada: el tramo hasta la palabra que hay bajo el dedo, marcado según se mueve
+        if (holding && arrastre && t) {
+            if (Math.hypot(t.clientX - arrastre.x, t.clientY - arrastre.y) > 5) {
+                arrastre.x = t.clientX; arrastre.y = t.clientY
+                const w = wordAt(doc, t.clientX, t.clientY)
+                if (w && (arrastre.activo || !mismoSitio(w, arrastre.start))) {
+                    if (!arrastre.activo) { arrastre.activo = true; hideWord() }
+                    arrastre.end = w
+                    mark(index, tramoEntre(doc, arrastre.start, w))
+                }
+            }
+            if (e.cancelable) e.preventDefault()
+        }
         if (holding) e.stopPropagation()
     }, { capture: true, passive: false })
     win.addEventListener('touchend', e => {
@@ -873,6 +916,17 @@ function onLoad({ detail: { doc, index } }) {
             return
         }
         const t = e.changedTouches[0]
+        // Soltar tras arrastrar desde una palabra: el tramo queda subrayado, con sus acciones (nota, copiar, compartir, quitar)
+        if (arrastre) {
+            const a = arrastre; arrastre = null
+            if (a.activo && a.end) {
+                holding = false; held = true
+                pend = { doc, index, start: a.start }
+                finishRange(doc, index, a.end)
+                e.stopPropagation()
+                return
+            }
+        }
         // Deslizando: un toque corto y quieto; si llega otro enseguida y cerca, es la palabra
         if (desplaza() && t0 && t && !holding && e.touches.length === 0) {
             const corto = e.timeStamp - t0.time < 300 && Math.hypot(t.clientX - t0.x, t.clientY - t0.y) < 14
@@ -1236,20 +1290,28 @@ $('#p-subrayar').onclick = () => {
 $('#pend-no').onclick = () => { pend = null; $('#pend').classList.add('oculta'); unmark() }
 $('#pend-una').onclick = () => { const p = pend; if (p) finishRange(p.doc, p.index, p.start) }
 
-function finishRange(doc, index, end) {
-    const start = pend.start
-    pend = null
-    $('#pend').classList.add('oculta')
-    unmark()
-    // Da igual el orden: de la primera palabra a la última
+/** ¿Son la misma palabra? */
+function mismoSitio(a, b) {
+    return a.compareBoundaryPoints(Range.START_TO_START, b) === 0 && a.compareBoundaryPoints(Range.END_TO_END, b) === 0
+}
+/** El tramo de una palabra a otra; da igual el orden: de la primera a la última. */
+function tramoEntre(doc, start, end) {
     const before = end.compareBoundaryPoints(Range.START_TO_START, start) < 0
     const a = before ? end : start, b = before ? start : end
     const r = doc.createRange()
     r.setStart(a.startContainer, a.startOffset)
     r.setEnd(b.endContainer, b.endOffset)
+    return r
+}
+function finishRange(doc, index, end) {
+    const start = pend.start
+    pend = null
+    $('#pend').classList.add('oculta')
+    unmark()
+    const r = tramoEntre(doc, start, end)
     const n = addNote(doc, index, r)
     if (!n) return
-    aviso('Subrayado')
+    // (sin el aviso «Subrayado»: salía encima de la cita de la propia barra, que ya dice lo que se ha subrayado)
     showSel({ mode: 'edit', note: n, y: yOf(doc, r) })
 }
 /** Guarda el subrayado del tramo (si ya estaba, devuelve el que había). */

@@ -646,6 +646,9 @@ class LectorActivity : ComponentActivity() {
                 .put("location", empiezaEn(o).first?.ifBlank { null } ?: JSONObject.NULL)
                 .put("fraction", empiezaEn(o).second)
                 .put("goto", intent.getStringExtra("goto") ?: JSONObject.NULL)
+                // Cerraste el libro en mitad de un salto sin confirmar: se abre donde ibas de verdad, y se ofrece ir a donde lo dejaste
+                .put("dejado", o.takeIf { it.optBoolean("enSalto") && it.optString("cfi").isNotBlank() && it.optString("cfi") != empiezaEn(it).first }
+                    ?.let { JSONObject().put("cfi", it.optString("cfi")).put("fraction", it.optDouble("fraction", 0.0)) } ?: JSONObject.NULL)
                 .put("stats", o.optJSONObject("stats") ?: JSONObject())
                 .put("device", Cuenta.dispositivo)
                 .put("accent", accentJson())
@@ -686,11 +689,14 @@ class LectorActivity : ComponentActivity() {
             EstadoLectura.poner(this@LectorActivity, id, o)
             if (salto) {
                 candidata = null; handler.removeCallbacks(confirmar)
-                if (!preguntado) { preguntado = true; val de = (antes * 100).toInt(); val a = (fraction * 100).toInt()
-                    runOnUiThread { web.evaluateJavascript("window.atrioSalto && atrioSalto($de, $a)", null) } }
+                // La pregunta se queda en pantalla mientras sigas en el salto, con el sitio por el que vas (antes: un aviso de 12 s, una vez)
+                preguntado = true
+                val de = (antes * 100).toInt(); val a = (fraction * 100).toInt()
+                runOnUiThread { web.evaluateJavascript("window.atrioSalto && atrioSalto($de, $a)", null) }
                 return
             }
-            // Leyendo normal (o de vuelta cerca de donde ibas): el sitio de referencia avanza contigo
+            // Leyendo normal (o de vuelta cerca de donde ibas): el sitio de referencia avanza contigo, y la pregunta, si estaba, se quita
+            if (preguntado) runOnUiThread { web.evaluateJavascript("window.atrioSaltoFin && atrioSaltoFin()", null) }
             ancla = fraction; preguntado = false
             // Si es lo más lejos que has llegado, se apunta como candidata: cuenta si te quedas ahí unos segundos o
             // al salir (un salto sin querer por la barra no cuenta si sigues leyendo desde otro sitio)
