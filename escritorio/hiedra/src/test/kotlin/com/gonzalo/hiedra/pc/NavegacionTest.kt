@@ -79,6 +79,22 @@ class NavegacionTest {
         assertEquals("menu/0", foco.actual)
         foco.cierra("menu"); foco.pedido = "2/0"; frames()
         assertEquals("2/0", foco.actual)
+        // Lo que se recordaba ya no existe (un juego que al jugarlo cambió de clave o salió de su fila): no se queda sin foco
+        foco.ultimo["inicio"] = "0/ya-no-esta"
+        var loQueHaya = 0
+        kotlinx.coroutines.runBlocking { foco.pideOSiNo("0/ya-no-esta", { "1/0" }, { loQueHaya++ }, esperar = { frames() }) }
+        frames()
+        assertEquals("se enfoca lo primero de la vista", "1/0", foco.actual)
+        assertFalse("y lo que ya no existe se olvida", foco.ultimo.containsValue("0/ya-no-esta"))
+        assertEquals(0, loQueHaya)
+        // Y si lo primero tampoco está, se pide lo que haya en pantalla
+        kotlinx.coroutines.runBlocking { foco.pideOSiNo("9/9", { "8/8" }, { loQueHaya++ }, esperar = { frames() }) }
+        assertNull(foco.pedido)
+        // (algo seguía enfocado: no hace falta buscar más)
+        assertEquals("1/0", foco.actual); assertEquals(0, loQueHaya)
+        // Lo que sí existe, como siempre
+        kotlinx.coroutines.runBlocking { foco.pideOSiNo("2/1", { "1/0" }, { loQueHaya++ }, esperar = { frames() }) }
+        assertEquals("2/1", foco.actual)
         escena.close()
     }
 

@@ -78,6 +78,24 @@ class FocoSala {
     internal fun suelta(id: String) { if (actual == id) { actual = null; pulsar = null; opciones = null } }
     internal fun ponMarco(r: Rect, rad: Float) { marco = r; radio = rad }
 
+    /**
+     * Pide el foco para [id] y no lo da por hecho: si pasado [espera] no se ha enfocado (lo que se recordaba ya no existe: un juego que
+     * al jugarlo cambió de clave o de fila, uno que se quitó), se olvida y se pide [primero]; y si tampoco, [loQueHaya] (mover el foco a
+     * lo que haya en pantalla). Antes el foco se quedaba pidiendo para siempre algo que no estaba: sin marco, y ni las flechas ni A
+     * hacían nada (con solo el mando, sin salida).
+     */
+    suspend fun pideOSiNo(id: String, primero: () -> String?, loQueHaya: () -> Unit, espera: Long = 260, esperar: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) }) {
+        pedido = id
+        esperar(espera)
+        if (pedido != id) return          // cumplido (o ya se ha pedido otra cosa)
+        ultimo.values.removeAll { it == id }
+        val p = primero()
+        if (p != null && p != id) { pedido = p; esperar(espera); if (pedido != p) return }
+        // (lo pedido no existe: no se deja colgado; y si no hay nada enfocado, lo que haya)
+        pedido = null
+        if (actual == null) loQueHaya()
+    }
+
     /** A: lo que hace lo enfocado. */
     fun pulsa(): Boolean { val p = pulsar ?: return false; p(); return true }
     /** Y: las opciones de lo enfocado (si tiene). */

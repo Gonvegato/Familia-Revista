@@ -105,6 +105,34 @@ class CuadernoTest {
         assertTrue("el texto que no se queda, como borrador", borradores.any { it.b("conflicto") })
     }
 
+    @Test fun loQueLlegaDelMovilALaEscenaAbiertaNoSePisaAlGuardar() {
+        val obra = pc.nuevo(Escritos.T_OBRA, "") { put("titulo", "Obra") }
+        val cap = pc.nuevo(Escritos.T_CAP, obra.id) { put("titulo", "Uno") }
+        val esc = pc.nuevo(Escritos.T_ESCENA, obra.id) { put("cid", cap.id); put("texto", "Primero.\n\nSegundo.\n\nTercero.") }
+        sincroniza()
+        // La escena está abierta en el ordenador (el editor parte de ese texto) y tecleas algo que aún no se ha guardado
+        Editor.ponBase(esc.id, "Primero.\n\nSegundo.\n\nTercero.")
+        Editor.apunta(esc.id, "Primero.\n\nSegundo.\n\nTercero.\n\nCuarto, en el ordenador.")
+        // Mientras, el móvil sube un cambio en esa misma escena y llega al ordenador
+        movil.escribe(esc.id, "Primero, en el móvil.\n\nSegundo.\n\nTercero.")
+        runBlocking { movil.sincroniza(); pc.sincroniza() }
+        assertEquals("Primero, en el móvil.\n\nSegundo.\n\nTercero.", pc.get(esc.id)!!.s("texto"))
+        // El editor guarda (a los 0,8 s de dejar de escribir): antes escribía su texto entero encima y lo del móvil desaparecía
+        Editor.guardaYa()
+        val esperado = "Primero, en el móvil.\n\nSegundo.\n\nTercero.\n\nCuarto, en el ordenador."
+        assertEquals(esperado, pc.get(esc.id)!!.s("texto"))
+        assertEquals("y es lo que el editor da por guardado", esperado, Editor.ultimoDe(esc.id))
+        runBlocking { pc.sincroniza(); movil.sincroniza() }
+        assertEquals("en el móvil, lo de los dos", esperado, movil.get(esc.id)!!.s("texto"))
+        // Si chocan en el mismo párrafo: se queda lo de aquí y lo del móvil va a un borrador «en conflicto» (no se pierde)
+        Editor.apunta(esc.id, esperado.replace("Segundo.", "Segundo, reescrito entero en el ordenador con otras palabras."))
+        movil.escribe(esc.id, esperado.replace("Segundo.", "El móvil cambió del todo esta frase por otra distinta."))
+        runBlocking { movil.sincroniza(); pc.sincroniza() }
+        Editor.guardaYa()
+        assertTrue(pc.get(esc.id)!!.s("texto").contains("reescrito entero en el ordenador"))
+        assertTrue("lo del móvil, en un borrador", pc.borradores(esc.id).any { it.b("conflicto") && it.s("texto").contains("El móvil cambió del todo") })
+    }
+
     @Test fun borrarAquiLoMandaALaPapeleraDelMovilYSeRecupera() {
         val obra = pc.nuevo(Escritos.T_OBRA, "") { put("titulo", "Obra") }
         val cap = pc.nuevo(Escritos.T_CAP, obra.id) { put("titulo", "Uno") }

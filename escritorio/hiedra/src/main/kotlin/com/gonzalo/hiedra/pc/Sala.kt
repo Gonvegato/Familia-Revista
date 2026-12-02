@@ -137,8 +137,10 @@ fun jugar(f: Ficha, enSala: Boolean, aviso: (String) -> Unit) {
         val id = runCatching { Juegos.mete(l, jugando = true) }.getOrNull().orEmpty()
         val m = Pc.juega(l, id)
         SwingUtilitiesLater { aviso(m) }
+        // (se aparta solo si, pasado ese rato, el juego sigue abierto: si murió al instante —un emulador que no abre la ROM—, Orion se
+        // minimizaba cuando ya nadie iba a traerla de vuelta. Y la portada, después: con la red colgada, Orion no se apartaba nunca)
+        if (enSala && AjustesSala.apartar && Pc.ahora?.clave == l.clave) { Thread.sleep(1500); if (Pc.ahora?.clave == l.clave) VentanaHiedra.apartate() }
         if (id.isNotBlank()) runCatching { portadaDe(l, id) }
-        if (enSala && AjustesSala.apartar && Pc.ahora?.clave == l.clave) { Thread.sleep(1500); VentanaHiedra.apartate() }
     }, "hiedra-jugar").apply { isDaemon = true; start() }
 }
 
@@ -269,15 +271,25 @@ class ControlSala(val est: EstadoSala, val foco: FocoSala) {
     fun cierra(capa: String) {
         when (capa) { "opciones" -> est.opciones = null; "menu" -> est.menu = false; "buscar" -> est.buscando = false; "confirmar" -> est.confirmar = null }
         foco.cierra(capa)
-        foco.pedido = foco.ultimo[if (foco.arriba == "base") est.vista else foco.arriba]
+        if (foco.arriba == "base") pide(foco.ultimo[est.vista]) else foco.pedido = foco.ultimo[foco.arriba]
     }
-    fun pideInicial() { foco.pedido = foco.ultimo[est.vista] ?: primeroDe(est, bib) }
+    fun pideInicial() = pide(foco.ultimo[est.vista])
+
+    /** Pide el foco para [id] (lo último enfocado en la vista) o, si no hay, para lo primero; con la red de [FocoSala.pideOSiNo] por si ya no existe. */
+    private fun pide(id: String?) {
+        val pedido = id ?: primeroDe(est, bib)
+        foco.pedido = pedido
+        if (pedido == null) return
+        scope?.launch {
+            foco.pideOSiNo(pedido, { primeroDe(est, bib) }, { runCatching { fm?.moveFocus(FocusDirection.Enter) }; if (foco.actual == null) runCatching { fm?.moveFocus(FocusDirection.Next) } })
+        }
+    }
 
     fun atras() {
         when (val c = capa()) {
             "base" -> when {
-                est.pila.isNotEmpty() -> { recuerda(); est.pila.removeAt(est.pila.lastIndex); foco.salta = true; foco.pedido = foco.ultimo[est.vista] ?: primeroDe(est, bib) }
-                est.seccion != Seccion.INICIO -> { recuerda(); est.seccion = Seccion.INICIO; foco.salta = true; foco.pedido = foco.ultimo[est.vista] ?: primeroDe(est, bib) }
+                est.pila.isNotEmpty() -> { recuerda(); est.pila.removeAt(est.pila.lastIndex); foco.salta = true; pide(foco.ultimo[est.vista]) }
+                est.seccion != Seccion.INICIO -> { recuerda(); est.seccion = Seccion.INICIO; foco.salta = true; pide(foco.ultimo[est.vista]) }
             }
             else -> cierra(c)
         }
@@ -294,7 +306,7 @@ class ControlSala(val est: EstadoSala, val foco: FocoSala) {
         val l = Seccion.entries
         est.seccion = l[(l.indexOf(est.seccion) + paso + l.size) % l.size]
         foco.salta = true
-        foco.pedido = foco.ultimo[est.vista] ?: primeroDe(est, bib)
+        pide(foco.ultimo[est.vista])
     }
 
     fun escribe(c: Char) {

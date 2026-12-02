@@ -85,8 +85,32 @@ import kotlin.math.roundToInt
  */
 object Editor {
     @Volatile private var pendiente: Pair<String, String>? = null
+    /** El texto de la escena la última vez que el editor y el documento decían lo mismo: la base para juntar con lo que llegue de fuera. */
+    @Volatile private var base: Pair<String, String>? = null
+    /** Lo último que guardó el editor (para distinguir en el documento «mi guardado» de «ha llegado algo de otro dispositivo»). */
+    @Volatile private var ultimo: Pair<String, String>? = null
 
     fun apunta(eid: String, texto: String) { pendiente = eid to texto }
+    fun ponBase(eid: String, texto: String) { base = eid to texto }
+    fun baseDe(eid: String): String? = base?.takeIf { it.first == eid }?.second
+    fun ultimoDe(eid: String): String? = ultimo?.takeIf { it.first == eid }?.second
+
+    /**
+     * Junta lo del editor ([nuestro]) con lo que hay en el documento ([fuera], que llegó de otro dispositivo) a partir de [base]. Si
+     * chocan en el mismo trozo, se queda lo de aquí y lo de fuera se guarda entero como borrador de la escena («en conflicto»): no se
+     * pierde nada. Es lo mismo que hace el editor del móvil.
+     */
+    fun junta(eid: String, base: String, nuestro: String, fuera: String): String {
+        if (fuera == nuestro || fuera == base) return nuestro
+        if (nuestro == base) return fuera
+        val m = com.gonzalo.cobalto.EscribirMezcla.texto(base, nuestro, fuera, prefiereNuestro = true)
+        if (m.choques > 0) runCatching {
+            val e = Cuaderno.escritos
+            val pid = e.get(eid)?.pid.orEmpty()
+            e.nuevo(Escritos.T_BORRADOR, pid) { put("eid", eid); put("nombre", "Lo que llegó de otro dispositivo (" + java.text.SimpleDateFormat("d MMM · HH:mm", java.util.Locale("es")).format(java.util.Date()).replace(".", "") + ")"); put("texto", fuera); put("conflicto", 1) }
+        }
+        return m.texto
+    }
 
     /** Lo que hay sin guardar de esa escena (o null). */
     fun pendienteDe(eid: String): String? = pendiente?.takeIf { it.first == eid }?.second
@@ -96,8 +120,14 @@ object Editor {
         val (eid, texto) = pendiente ?: return
         pendiente = null
         val e = Cuaderno.escritos
-        e.escribe(eid, texto)
-        e.instantanea(eid, texto)
+        // Si mientras tanto ha llegado algo de otro dispositivo a esta escena (el documento ya no es el de la base), se junta antes de
+        // escribir: antes el texto del editor se escribía encima y lo que venía del móvil desaparecía, aquí y —al sincronizar— allí.
+        val enDoc = e.get(eid)?.s("texto")
+        val b = baseDe(eid)
+        val final = if (enDoc != null && b != null && enDoc != b && enDoc != texto) junta(eid, b, texto, enDoc) else texto
+        e.escribe(eid, final)
+        base = eid to final; ultimo = eid to final
+        e.instantanea(eid, final)
     }
 }
 
@@ -170,12 +200,31 @@ fun EditorEscena(esc: Doc, obra: Doc, nav: Nav, abre: AbreDoc, abrirEscena: (Str
     LaunchedEffect(aviso) { if (aviso.isNotEmpty()) { delay(2600); aviso = "" } }
 
     // Lo que llega de fuera (otro dispositivo) mientras no escribes aquí, se ve al momento
+    // (y si aquí hay algo a medias, se junta con ello a tres bandas, como en el móvil: antes, si habías tecleado hace menos de 3 s, lo de
+    // fuera no se adoptaba ni se volvía a mirar, y el siguiente guardado lo pisaba)
+    LaunchedEffect(eid) { if (Editor.baseDe(eid) == null) Editor.ponBase(eid, esc.s("texto")) }
     LaunchedEffect(esc.s("texto")) {
         val fuera = esc.s("texto")
-        if (fuera != v.text && Editor.pendienteDe(eid) == null && System.currentTimeMillis() - escribiendo > 3_000) {
-            v = TextFieldValue(fuera, TextRange(minOf(v.selection.start, fuera.length)))
-            historial.apunta(v)
-            if (escribiendo > 0) aviso = "Esta escena ha cambiado en otro dispositivo: ya la ves al día."
+        val pend = Editor.pendienteDe(eid)
+        fun adopta(t: String) {
+            val comun = v.text.commonPrefixWith(t).length
+            val c = v.selection.start.let { if (it <= comun) it else it + (t.length - v.text.length) }.coerceIn(0, t.length)
+            v = TextFieldValue(t, TextRange(c)); historial.apunta(v)
+        }
+        when {
+            fuera == v.text -> Editor.ponBase(eid, fuera)
+            // Mi propio guardado (quizá ya juntado con lo de fuera): si no hay nada más a medias, es lo que se ve
+            fuera == Editor.ultimoDe(eid) -> if (pend == null) adopta(fuera)
+            // Ha llegado algo de otro dispositivo
+            else -> {
+                val b = Editor.baseDe(eid) ?: fuera
+                val junto = Editor.junta(eid, b, v.text, fuera)
+                Editor.ponBase(eid, fuera)
+                if (junto != v.text) adopta(junto)
+                // (si lo de aquí no es lo de fuera, queda por guardar lo juntado)
+                if (junto != fuera) { Editor.apunta(eid, junto); escribiendo = System.currentTimeMillis() }
+                if (escribiendo > 0 || junto != fuera) aviso = "Esta escena ha cambiado en otro dispositivo: ya la ves al día."
+            }
         }
     }
     LaunchedEffect(escribiendo) { if (escribiendo > 0) { delay(800); Editor.guardaYa() } }
