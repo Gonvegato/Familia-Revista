@@ -7,7 +7,7 @@ que **convive con Carmesí** en el mismo móvil hasta que lo tengas todo aquí. 
 (la que nació como Pórtico): hace lo mismo y lo que Carmesí no podía, con **un modelo de datos nuevo** (`docs/MODELO.md`) y una importación
 de una sola vez.
 
-## 0.10.3 (Orion) — la revisión
+## 0.11.2 (Orion) — la revisión
 
 - Lanzar otro juego desde un widget o un acceso directo apunta el tiempo del que estaba abierto (antes se perdía).
 - Subir y bajar ROMs en lote: una que falla no para a las demás.
@@ -18,6 +18,18 @@ de una sola vez.
 - «Mirando si lo dejaste a medias en otro móvil…» espera 5 segundos de verdad (con mala red eran hasta 40).
 - La biblioteca se cambia en un solo paso: quien la leía justo entonces la veía vacía, y «Tu PC» creaba juegos repetidos.
 - Los juegos de navegador con dirección `http://` cargan (se quedaban en blanco).
+- Cocoon: lo que abre el propio Orion en un emulador ya no se le suma, además, al último juego que lanzó Cocoon en él.
+- Cocoon: el sistema de un juego se reconoce aunque tus ROMs no cuelguen de una carpeta «ROMs» (vale la carpeta más cercana que sea un
+  sistema), y los formatos de 3DS de Azahar (.cci, .cxi, .zcci…) casan con la ROM que ya tenías en Orion.
+
+
+## 0.11.0 y 0.11.1 — Cocoon
+
+- Orion sigue en silencio lo que juegas desde Cocoon (el lanzador con aspecto de 3DS de las consolas Android): lee su
+  `Cocoon/launch_debug.log`, lo cruza con el «acceso al uso» de Android y apunta el tiempo de cada juego, que llega también a Polaris.
+  Ajustes → Cocoon: elegir su carpeta, activar o no, importar un historial. Cada hora, sin abrir Orion.
+- Las apps que son un solo juego (Banana Native y parecidas) se apuntan al juego que digas, nunca como «Banana Native»; y renombrar un
+  juego en Orion no rompe su seguimiento.
 
 ## 0.9.2 — Mau
 

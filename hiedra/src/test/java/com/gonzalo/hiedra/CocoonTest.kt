@@ -162,4 +162,72 @@ class CocoonTest {
         assertEquals("The Legend of Zelda: The Minish Cap", actualizado.titulo)
         assertEquals(50L * 60_000L, actualizado.msJugados)
     }
+
+    /**
+     * Un emulador que usan los dos: Cocoon lanzó «Minish Cap» y, dos días después, ORION abre en ese mismo emulador otro juego. Ese rato
+     * ya lo cuenta Orion en su juego: no se le suma además a «Minish Cap». Si luego Cocoon vuelve a lanzar algo, vuelve a contar.
+     */
+    @Test
+    fun loQueAbreOrionEnElMismoEmuladorNoSeLeSumaAlJuegoDeCocoon() {
+        val tCocoon = ms(2026, 9, 9, 18, 0)
+        val tOrion = ms(2026, 9, 11, 20, 0)
+        val tCocoon2 = ms(2026, 9, 12, 10, 0)
+        val lanz = listOf(
+            Cocoon.Lanzamiento(tCocoon, "Minish Cap", "gba", "GBA", "com.retroarch"),
+            Cocoon.Lanzamiento(tCocoon2, "Metroid Zero", "gba", "GBA", "com.retroarch"),
+        )
+        val tramos = mapOf("com.retroarch" to listOf(
+            Cocoon.Tramo(tCocoon, tCocoon + 30 * 60_000L),            // 30 min de Minish Cap, desde Cocoon
+            Cocoon.Tramo(tOrion + 5_000L, tOrion + 45 * 60_000L),      // 45 min de otro juego, abierto desde Orion
+            Cocoon.Tramo(tCocoon2, tCocoon2 + 20 * 60_000L),          // 20 min de Metroid, otra vez desde Cocoon
+        ))
+        // Sin saber lo de Orion (como estaba): los 45 min se van a Minish Cap
+        val antes = Cocoon.atribuir(lanz, tramos, ZoneOffset.UTC)
+        assertTrue(antes.first { it.titulo == "Minish Cap" }.totalMs > 70 * 60_000L)
+        // Sabiéndolo: Minish Cap se queda en sus 30 min y Metroid en sus 20
+        val regs = Cocoon.atribuir(lanz, tramos, ZoneOffset.UTC, deOrion = mapOf("com.retroarch" to listOf(tOrion)))
+        assertEquals(30L * 60_000L, regs.first { it.titulo == "Minish Cap" }.totalMs)
+        assertEquals(20L * 60_000L, regs.first { it.titulo == "Metroid Zero" }.totalMs)
+        // Orion lo abre A MITAD de un rato que empezó Cocoon (sin salir del emulador no pasa, pero por si acaso): se corta ahí
+        val seguido = Cocoon.atribuir(listOf(lanz[0]), mapOf("com.retroarch" to listOf(Cocoon.Tramo(tCocoon, tCocoon + 60 * 60_000L))), ZoneOffset.UTC,
+            deOrion = mapOf("com.retroarch" to listOf(tCocoon + 40 * 60_000L)))
+        assertEquals(40L * 60_000L, seguido.single().totalMs)
+    }
+
+    /** Las ROMs no tienen por qué colgar de una carpeta «ROMs»: vale la carpeta más cercana que sea un sistema. */
+    @Test
+    fun elSistemaSaleDeLaCarpetaAunqueNoSeLlameRoms() {
+        val log = """
+            [2026-09-09 20:57:27.909] [----] ══════ Launch: Patapon 2 ══════
+            [2026-09-09 20:57:27.914] [INFO] Game: Patapon 2 | File: Patapon_2.iso
+            [2026-09-09 20:57:27.915] [INFO] ROM URI: content://com.android.externalstorage.documents/tree/primary%3AJuegos/document/primary%3AJuegos%2Fpsp%2FPatapon_2.iso
+            [2026-09-09 20:57:27.916] [INFO] Player: PPSSPP (org.ppsspp.ppsspp/.PpssppActivity)
+            [2026-09-10 10:00:00.000] [----] ══════ Launch: Final Fantasy VII ══════
+            [2026-09-10 10:00:00.010] [INFO] Game: Final Fantasy VII | File: disc1.chd
+            [2026-09-10 10:00:00.020] [INFO] ROM URI: content://com.android.externalstorage.documents/tree/9C33-6BBD%3AEmu/document/9C33-6BBD%3AEmu%2Fpsx%2FFinal%20Fantasy%20VII%2Fdisc1.chd
+            [2026-09-10 10:00:00.030] [INFO] Player: DuckStation (com.github.stenzek.duckstation/.EmulationActivity)
+        """.trimIndent()
+        val l = Cocoon.analizarLog(log)
+        assertEquals(2, l.size)
+        assertEquals("psp", l[0].sistema); assertEquals("PSP", l[0].plataforma)
+        assertEquals("la subcarpeta del juego no es el sistema: lo es «psx», más arriba", "psx", l[1].sistema)
+        assertEquals(null, Cocoon.carpetaConocida("content://x/tree/primary%3ADescargas/document/primary%3ADescargas%2Fvarios%2Fjuego.bin"))
+    }
+
+    /** 3DS con Azahar: sus formatos de ahora (.cci, .zcci) dan la misma clave de ROM que le pone Orion (el nombre sin extensión). */
+    @Test
+    fun unJuegoDe3dsEnFormatoCciCasaConLaRomDeOrion() {
+        val log = """
+            [2026-11-20 21:00:00.000] [----] ══════ Launch: Mario Kart 7 ══════
+            [2026-11-20 21:00:00.010] [INFO] Game: Mario Kart 7 | File: Mario Kart 7 (Europe).zcci
+            [2026-11-20 21:00:00.020] [INFO] ROM URI: content://com.android.externalstorage.documents/tree/primary%3AROMs/document/primary%3AROMs%2Fn3ds%2FMario%20Kart%207%20(Europe).zcci
+            [2026-11-20 21:00:00.030] [INFO] Player: Azahar (New) (org.azahar_emu.azahar/org.citra.citra_emu.activities.EmulationActivity)
+        """.trimIndent()
+        val l = Cocoon.analizarLog(log).single()
+        assertEquals("n3ds", l.sistema); assertEquals("3DS", l.plataforma)
+        assertEquals("org.azahar_emu.azahar", l.paquete)
+        assertEquals("Mario Kart 7 (Europe)", l.archivo)
+        assertEquals(Lanzador.rom("n3ds", "Mario Kart 7 (Europe)").clave, Lanzador.rom(l.sistema, l.archivo).clave)
+        assertEquals("Mario Kart 7", l.titulo)
+    }
 }

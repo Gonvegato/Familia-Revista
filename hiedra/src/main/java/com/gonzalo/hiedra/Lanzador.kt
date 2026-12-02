@@ -142,7 +142,7 @@ object Lanzar {
             }
         } catch (e: ActivityNotFoundException) { "No se pudo abrir: ¿sigue instalado el emulador?"
         } catch (e: SecurityException) { "Android no deja abrir esto: ${e.message}" }
-        if (error == null) Sesion.empezar(c, j, paqueteAbierto)
+        if (error == null) { Sesion.empezar(c, j, paqueteAbierto); Cocoon.apuntaLanzadoPorOrion(c, paqueteAbierto) }
         return error
     }
 

@@ -39,6 +39,7 @@ object Cocoon {
     private const val K_ULTIMA = "ultima_sincro"
     private const val K_RESUMEN = "ultimo_resumen"
     private const val K_ALIASES = "alias_apps"
+    private const val K_DE_ORION = "lanzados_por_orion"
 
     /** Margen generoso: un emulador puede quedar suspendido en Recientes varios días antes de retomarse. */
     const val MAX_SESION_MS = 21L * 24L * 3_600_000L
@@ -128,6 +129,26 @@ object Cocoon {
         if (!activo(c)) CocoonWorker.cancelar(c)
     }
 
+    /**
+     * Lo que lanza el propio Orion (paquete → cuándo): esas sesiones ya las cuenta Orion con su reloj. Sin apuntarlas, si un emulador
+     * lo había usado antes Cocoon, el rato de un juego abierto DESDE ORION en ese mismo emulador se le sumaba además al último juego que
+     * lanzó Cocoon en él (hasta tres semanas después): horas de más en un juego que no se estaba jugando.
+     */
+    fun apuntaLanzadoPorOrion(c: Context, paquete: String, cuando: Long = System.currentTimeMillis()) {
+        if (paquete.isBlank() || !activo(c)) return
+        runCatching {
+            val o = JSONObject(p(c).getString(K_DE_ORION, "").orEmpty().ifBlank { "{}" })
+            val a = (o.optJSONArray(paquete) ?: JSONArray()).let { v -> (0 until v.length()).map { v.optLong(it) } } + cuando
+            o.put(paquete, JSONArray(a.filter { cuando - it <= MAX_SESION_MS }.takeLast(40)))
+            p(c).edit().putString(K_DE_ORION, o.toString()).apply()
+        }
+    }
+
+    fun lanzadosPorOrion(c: Context): Map<String, List<Long>> = runCatching {
+        val o = JSONObject(p(c).getString(K_DE_ORION, "").orEmpty().ifBlank { "{}" })
+        o.keys().asSequence().associateWith { k -> o.optJSONArray(k)?.let { v -> (0 until v.length()).map { v.optLong(it) } }.orEmpty() }
+    }.getOrDefault(emptyMap())
+
     fun vincularCarpeta(c: Context, uri: Uri, nombre: String) {
         p(c).edit()
             .putString(K_URI, uri.toString())
@@ -159,7 +180,16 @@ object Cocoon {
     private val RE_ROM_ENC = Regex("""ROMs%2F([^%/]+)%2F""", RegexOption.IGNORE_CASE)
     private val RE_ROM_RAW = Regex("""ROMs/([^/]+)/""", RegexOption.IGNORE_CASE)
     private val RE_PLAYER = Regex("""Player:.*\(([a-zA-Z0-9_.]+)/""")
-    private val RE_EXT = Regex("""\.(iso|nsp|xci|nds|3ds|cia|chd|cso|rvz|wbfs|gba|gbc|gb|nes|sfc|smc|z64|n64|v64|md|bin|cue|pbp|zip|7z|rar|pcgame)$""", RegexOption.IGNORE_CASE)
+    private val RE_EXT = Regex("""\.(iso|nsp|xci|nds|3ds|cia|cci|cxi|zcci|zcxi|zcia|3dsx|z3dsx|bcci|bcxi|bcia|chd|cso|rvz|wbfs|gba|gbc|gb|nes|sfc|smc|z64|n64|v64|md|bin|cue|pbp|zip|7z|rar|pcgame)$""", RegexOption.IGNORE_CASE)
+
+    private val RE_EXT_CUALQUIERA = Regex("""\.[A-Za-z0-9]{1,5}$""")
+    private val RE_URI = Regex("""ROM URI:\s*(\S+)""")
+
+    /** De la dirección de una ROM, la carpeta (de la más cercana al archivo hacia arriba) que es un sistema conocido; null si ninguna. */
+    internal fun carpetaConocida(uri: String): String? {
+        val ruta = runCatching { java.net.URLDecoder.decode(uri, "UTF-8") }.getOrDefault(uri).substringAfterLast(':')
+        return ruta.split('/').filter { it.isNotBlank() }.dropLast(1).asReversed().firstOrNull { mapearSistema(it).first.isNotBlank() }
+    }
 
     /** Analiza `Cocoon/launch_debug.log` y devuelve los lanzamientos ordenados cronológicamente. */
     fun analizarLog(texto: String): List<Lanzamiento> {
@@ -182,7 +212,10 @@ object Cocoon {
                     sistema = sisId,
                     plataforma = platNombre,
                     paquete = pkg,
-                    archivo = archivo.replace(RE_EXT, "").trim(),
+                    // (sin la extensión, sea la que sea: así la clave de la ROM es la misma que le pone Orion al añadirla. Con la lista
+                    // cerrada de extensiones, un «Juego.cci» o «.zcci» —los formatos de 3DS que usa Azahar ahora— se quedaba con ella
+                    // y no casaba con la ROM que ya tenías en Orion)
+                    archivo = archivo.replace(RE_EXT_CUALQUIERA, "").trim(),
                 )
             }
             titulo = null; archivo = ""; carpetaSistema = ""; paquete = null
@@ -202,6 +235,9 @@ object Cocoon {
                 RE_ROM_ENC.find(linea)?.let { carpetaSistema = runCatching { java.net.URLDecoder.decode(it.groupValues[1], "UTF-8") }.getOrDefault(it.groupValues[1]) }
                     ?: RE_ROM_RAW.find(linea)?.let { carpetaSistema = it.groupValues[1] }
             }
+            // Si tus ROMs no cuelgan de una carpeta «ROMs» (p. ej. «Juegos/psp/…»), el sistema es la carpeta más cercana al archivo que
+            // Orion reconozca como sistema. Antes esos juegos quedaban sin sistema («Emulación») y sin su ROM enlazada.
+            if (carpetaSistema.isEmpty()) RE_URI.find(linea)?.let { m -> carpetaConocida(m.groupValues[1])?.let { carpetaSistema = it } }
             if (paquete == null) RE_PLAYER.find(linea)?.let { paquete = it.groupValues[1] }
         }
         volcar()
@@ -316,6 +352,8 @@ object Cocoon {
         tramosPorPaquete: Map<String, List<Tramo>>,
         zona: ZoneId = ZoneId.systemDefault(),
         aliases: List<AliasApp> = emptyList(),
+        /** Cuándo abrió el propio Orion cada paquete ([lanzadosPorOrion]): desde ahí y hasta el siguiente lanzamiento de Cocoon, no es de Cocoon. */
+        deOrion: Map<String, List<Long>> = emptyMap(),
     ): List<Registro> {
         val porPkg = lanzamientos.groupBy { it.paquete }
         val aliasPorPkg = aliases.associateBy { it.paquete }
@@ -328,15 +366,19 @@ object Cocoon {
             val ls = porPkg[pkg].orEmpty()
             val alias = aliasPorPkg[pkg]
             if (ls.isEmpty() && alias == null) continue
+            val propios = deOrion[pkg].orEmpty()
 
             for (tramo in lista) {
                 if (tramo.fin <= tramo.inicio) continue
-                val cortes = ls.map { it.at }.filter { it > tramo.inicio + 60_000L && it < tramo.fin }
+                val cortes = (ls.map { it.at } + propios).filter { it > tramo.inicio + 60_000L && it < tramo.fin }.distinct().sorted()
                 val limites = listOf(tramo.inicio) + cortes + tramo.fin
                 for (i in 0 until limites.size - 1) {
                     val a = limites[i]; val b = limites[i + 1]
                     if (b <= a) continue
                     val l = ls.lastOrNull { it.at <= a + 60_000L && (a - it.at) <= MAX_SESION_MS }
+                    // Lo último que abrió este paquete fue Orion (después que Cocoon): ese rato ya lo cuenta Orion en su juego
+                    val deOrionAqui = propios.lastOrNull { it <= a + 60_000L }
+                    if (deOrionAqui != null && (l == null || deOrionAqui > l.at)) continue
 
                     if (l != null && !esNombreContenedor(l.titulo)) {
                         val clave = Clave(l.titulo, l.sistema, l.plataforma, esAlias = false)
@@ -478,7 +520,7 @@ object Cocoon {
         }
         val paquetes = (lanzamientos.map { it.paquete } + listaAliases.map { it.paquete }).toSet()
         val tramos = tramosDeUso(c, paquetes, dias = 7)
-        val registros = atribuir(lanzamientos, tramos, aliases = listaAliases)
+        val registros = atribuir(lanzamientos, tramos, aliases = listaAliases, deOrion = lanzadosPorOrion(c))
         val res = aplicarRegistros(c, registros)
         guardarEstado(c, res.mensaje)
         return res
