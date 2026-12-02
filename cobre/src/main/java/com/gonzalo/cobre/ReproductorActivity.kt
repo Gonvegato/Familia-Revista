@@ -343,9 +343,16 @@ class ReproductorActivity : ComponentActivity() {
             val codec = error.errorCode in 4000..4999 || error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED
             // Un canal de un grupo del fútbol que no arranca: la siguiente calidad y, luego, el siguiente canal del grupo
             if (!listo && probarOtro()) return
-            if (red && (estado.directo || listo) && AjustesReproductor.reconectar(this@ReproductorActivity) && reintentos < 6) { reintenta(); return }
-            estado.cargando = false
             val http = (error.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode
+            // (lo que el servidor niega —cuenta caducada, demasiadas pantallas, ya no existe— no se arregla reintentando: se dice ya)
+            val definitivo = http == 401 || http == 403 || http == 404
+            val reconecta = AjustesReproductor.reconectar(this@ReproductorActivity)
+            // En directo no se da por perdido: tras los primeros intentos (1, 2, 4… s) se sigue probando cada medio minuto mientras el canal
+            // esté abierto (antes, a los 6 se quedaba muerto aunque volviera la red). Lo que no es directo, 6 intentos.
+            if (red && !definitivo && (estado.directo || listo) && reconecta && (estado.directo || reintentos < 6)) { reintenta(); return }
+            // Un fallo del decodificador o del formato a media emisión (el canal cambia de calidad, llega un trozo roto): un par de reconexiones antes de rendirse
+            if (codec && estado.directo && listo && reconecta && reintentos < 2) { reintenta(); return }
+            estado.cargando = false
             estado.aviso = when {
                 codec -> "Este dispositivo no sabe reproducir esto (su formato o su calidad). «Abrir con otro reproductor» suele poder (VLC, Just Player…)."
                 http == 401 || http == 403 -> "El servidor no deja verlo ($http): ¿ha caducado tu cuenta o estás viendo en demasiados sitios a la vez?"
@@ -413,9 +420,9 @@ class ReproductorActivity : ComponentActivity() {
         if (manual) reintentos = 0
         val p = player ?: return
         reintentos++
-        val espera = if (manual) 0L else (1_000L shl (reintentos - 1).coerceAtMost(4))
+        val espera = if (manual) 0L else if (reintentos > 6) 30_000L else (1_000L shl (reintentos - 1).coerceAtMost(4))
         estado.aviso = null
-        estado.mensaje = "Se ha cortado: volviendo a conectar…"
+        estado.mensaje = if (reintentos > 6) "Sigue sin llegar: lo vuelvo a intentar cada medio minuto…" else "Se ha cortado: volviendo a conectar…"
         estado.cargando = true
         principal.postDelayed({
             if (player !== p) return@postDelayed
@@ -520,7 +527,7 @@ class ReproductorActivity : ComponentActivity() {
 
     private fun tocado() { ultimaInteraccion = SystemClock.elapsedRealtime(); if (estado.lista != null) estado.lista = null else estado.visibles = !estado.visibles || estado.eleccion != null }
     private fun alternar() { ultimaInteraccion = SystemClock.elapsedRealtime(); player?.let { if (it.isPlaying) it.pause() else it.play() } }
-    private fun salta(seg: Int) { ultimaInteraccion = SystemClock.elapsedRealtime(); player?.let { if (!estado.directo) it.seekTo((it.currentPosition + seg * 1000L).coerceIn(0L, it.duration.coerceAtLeast(0L))) } }
+    private fun salta(seg: Int) { ultimaInteraccion = SystemClock.elapsedRealtime(); player?.let { if (!estado.directo && it.duration > 0) it.seekTo((it.currentPosition + seg * 1000L).coerceIn(0L, it.duration)) } }   // (sin saber aún cuánto dura —cargando—, no se salta: el tope era 0 y volvía al principio, pisando por dónde ibas)
 
     private fun cambiaAspecto() {
         val a = AjustesReproductor.Aspecto.entries
