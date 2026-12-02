@@ -176,7 +176,12 @@ private fun SeccionCuenta() {
             if (!ocupado) { ocupado = true; ambito.launch { SincroP.sincronizar(ctx, desdeCero = true); ocupado = false } }
         }
         Filete(1.dp, Line)
-        MagLink("Salir de la cuenta", "Tus libros se quedan aquí; dejan de sincronizarse") { SincroP.parar(); Cuenta.salir() }
+        // (dos toques: salir vacía lo de la cuenta en esta app; y el texto dice lo que pasa de verdad, con lo que haya sin subir)
+        var seguroSalir by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        androidx.compose.runtime.LaunchedEffect(seguroSalir) { if (seguroSalir) { kotlinx.coroutines.delay(5_000); seguroSalir = false } }
+        MagLink(if (seguroSalir) "Toca otra vez para salir" else "Salir de la cuenta", com.gonzalo.familia.LaFamilia.avisoSalir("Lyra")) {
+            if (!seguroSalir) seguroSalir = true else { seguroSalir = false; SincroP.parar(); Cuenta.salir() }
+        }
     }
     aviso?.let { Text(it, color = Acento, fontFamily = Display, fontStyle = FontStyle.Italic, fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp)) }
 }

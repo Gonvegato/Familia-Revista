@@ -121,7 +121,8 @@ object LaFamilia {
     private val pidiendo = java.util.concurrent.atomic.AtomicBoolean(false)
     fun pideSesion() {
         val fam = f ?: return
-        if (fam.sesion.dentro || !pidiendo.compareAndSet(false, true)) return
+        // (si saliste de la cuenta a propósito en esta app, no vuelve a entrar sola con la sesión de una hermana: hasta que entres a mano)
+        if (fam.sesion.dentro || salioAProposito() || !pidiendo.compareAndSet(false, true)) return
         Thread { try { runCatching { Acceso.pideAHermanas(appCtx) } } finally { pidiendo.set(false) } }.start()
     }
 
@@ -155,20 +156,46 @@ object LaFamilia {
         val fam = familia
         val antes = fam.sesion.uid
         fam.sesion.entrar(usuario, contrasena)
+        marcaSalio(false)
         if (antes.isNotBlank() && antes != fam.sesion.uid) fam.olvidaTodo()
         Acceso.guarda(appCtx, fam.sesion.usuario, contrasena)
         fam.programa(0)
         principal.post { cambios++; alEntrarOyentes.forEach { runCatching { it() } } }
     }
 
-    /** Sale de la cuenta en esta app (las demás siguen dentro) y olvida lo de la cuenta en este dispositivo. */
+    private fun estadoPrefs() = appCtx.getSharedPreferences("familia_estado", Context.MODE_PRIVATE)
+    private fun salioAProposito(): Boolean = runCatching { estadoPrefs().getBoolean("salio", false) }.getOrDefault(false)
+    private fun marcaSalio(si: Boolean) { runCatching { estadoPrefs().edit().putBoolean("salio", si).apply() } }
+
+    /** Cambios hechos en esta app que aún no han subido a la cuenta (para avisarlo antes de salir). */
+    val sinSubir: Int get() = f?.pendientes ?: 0
+
+    /** Lo que hay que decir debajo de «Salir de la cuenta» en [app]: lo que pasa de verdad y, si hay cambios sin subir, cuántos. */
+    fun avisoSalir(app: String): String {
+        val n = sinSubir
+        return if (n > 0) "Hay $n ${if (n == 1) "cambio" else "cambios"} sin subir: se suben antes de salir si hay conexión; si no, se pierden"
+        else "Solo en $app y en este dispositivo: lo de tu cuenta deja de verse aquí hasta que vuelvas a entrar"
+    }
+
+    /**
+     * Sale de la cuenta en esta app (las demás siguen dentro) y olvida lo de la cuenta en este dispositivo. Antes intenta subir lo que
+     * estaba sin subir (antes se tiraba sin más), y apunta que saliste a propósito: la app no vuelve a entrar sola con la sesión de una
+     * hermana. Se puede llamar desde el hilo principal: lo que toca la red va en otro hilo y aquí se espera, como mucho, unos segundos
+     * (antes esperaba sin tope al cerrojo de una sincronización en marcha: la pantalla se podía quedar parada).
+     */
     fun salir() {
         val fam = familia
+        marcaSalio(true)
         fam.deja()
-        fam.sesion.salir()
-        fam.olvidaTodo()
-        Acceso.olvida(appCtx)
-        principal.post { cambios++ }
+        val cierre = Runnable {
+            if (fam.pendientes > 0 && fam.sesion.dentro) runCatching { fam.sincroniza() }
+            fam.sesion.salir()
+            fam.olvidaTodo()
+            Acceso.olvida(appCtx)
+            principal.post { cambios++ }
+        }
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) cierre.run()
+        else { val t = Thread(cierre, "familia-salir"); t.start(); runCatching { t.join(3_500) } }
     }
 
     /** Sincroniza ya (bloquea). */
