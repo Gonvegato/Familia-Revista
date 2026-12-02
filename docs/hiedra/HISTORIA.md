@@ -7,6 +7,14 @@ que **convive con Carmesí** en el mismo móvil hasta que lo tengas todo aquí. 
 (la que nació como Pórtico): hace lo mismo y lo que Carmesí no podía, con **un modelo de datos nuevo** (`docs/MODELO.md`) y una importación
 de una sola vez.
 
+## 0.10.3 (Orion) — la revisión
+
+- Lanzar otro juego desde un widget o un acceso directo apunta el tiempo del que estaba abierto (antes se perdía).
+- Subir y bajar ROMs en lote: una que falla no para a las demás.
+- Guardar en un hueco sin sitio en el móvil avisa en vez de cerrar Orion con la partida abierta.
+- Con un juego abierto detrás, pedir otro abre ese y no el que estaba.
+- «Salir de la cuenta» sube antes lo pendiente, pide dos toques y la app no vuelve a entrar sola.
+
 ## 0.9.2 — Mau
 
 - Mau, el gato de la suite, acompaña en Bastet con su ovillo (en la portada, las secciones, la ficha y Ajustes). No sale en el jugador

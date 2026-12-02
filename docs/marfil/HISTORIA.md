@@ -15,6 +15,15 @@ refleja para valorarlos, y los escritos de Thot se leen aquí.
 - Letra y página → Brillo: «El del móvil» o «Propio del lector» con una barra, y «Solo en el lector» o «También en el móvil» (esta
   última cambia de verdad el brillo del móvil y apaga el automático; pide el permiso la primera vez).
 
+- El brillo es de cada dispositivo de verdad: ya no se guarda con el libro (viajaba con él a los demás y cambiaba de un libro a otro).
+- Subrayar o marcar con el libro abierto ya no borra lo que subrayaste en otro dispositivo mientras tanto.
+- Arrastrar la barra de progreso te deja donde sueltas (antes podía dejarte en otro sitio y guardar otro).
+- Leer en voz alta calla la música y se pausa con una llamada; el tiempo escuchado con la pantalla apagada cuenta.
+- Un libro leído que pasas a «Leyendo» para releerlo se queda en «Leyendo» (antes volvía solo a «Leído» al abrirlo).
+- Dos libros con el mismo título ya no comparten archivo en tu nube; «Cambiar de archivo» sube el nuevo.
+- «Salir de la cuenta» sube antes lo pendiente, pide dos toques y la app no vuelve a entrar sola.
+- Menos memoria en libros largos, PDF y cómics; dos cierres raros menos (volumen justo al abrir; volver tras cerrarla Android).
+
 ## 0.24.0 (Lyra) — los mapas de las obras
 
 - En Escritos, cada obra con mapas de ATLAS tiene «Ver su mapa» (o «sus mapas»): se abre el visor de la familia, solo para mirar, con

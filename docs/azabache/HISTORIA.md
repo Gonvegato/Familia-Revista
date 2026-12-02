@@ -9,6 +9,17 @@ Hermana de [Bastet](https://github.com/Gonvegato/hiedra) (juegos), [Seshat](http
 y aquí aparecen solos, con su estado, sus horas y sus portadas, para valorarlos. Las películas, las series y tus categorías propias siguen
 aquí tal cual (con su «Añadir»).
 
+## 1.12.1 (Polaris) — la revisión
+
+- En la página de una categoría tuya, las fichas ya no se abren ni se guardan como videojuegos.
+- «Terminar y valorar» ya no guarda un 50 antes de que valores (y se puede deshacer); una relectura no pisa la nota de la primera vez.
+- Lo terminado sin valorar nunca cuenta como un 0: ni en el número especial, las notas más altas, el buscador, el Diario, lo de tu
+  pareja, las sagas, la imagen de «tu año» ni al cambiar los criterios de una categoría.
+- Valorar y apuntar preguntan antes de salir con cambios sin guardar; lo que escribes en el Diario se guarda al salir de la app.
+- Los marcadores de nota en barra solo se mueven arrastrando de lado; una foto que llega de otro dispositivo no reinicia el formulario.
+- Cifras: el año elegido y el interruptor de pareja se comportan; el atajo del icono abre Cifras. Escritos: Atrás vuelve un paso.
+- Cerrar sesión: dos toques, sube antes lo pendiente y la copia de Drive no se sobrescribe vacía. Textos y nombres de archivo al día.
+
 ## 1.12.0 (Polaris) — los mapas de las obras
 
 - En Escritos, las obras con mapas de ATLAS tienen «Su mapa» (o «Sus mapas») y, dentro de cada obra, sus fichas de mapa: se abren en el

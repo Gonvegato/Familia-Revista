@@ -5,6 +5,10 @@ los mensajes, la prensa, las ofertas, la vida, el dinero), con Claude y tu clave
 siempre: se instala encima). Icono: un bocadillo blanco con un balón, sobre negro (`herramientas/apartes/iconos.py`).
 **No es de la familia** desde la 0.6.0 (antes se llamaba Shai): sin cuenta, sin revista; todo se guarda en el móvil.
 
+## 0.17.1
+
+- «Escribiendo…», «Firmando…» y los demás ya no se quedan para siempre si cambias de pestaña o sales mientras contesta.
+
 ## 0.17.0
 
 - **A prueba de actuaciones y temporadas surrealistas** (`Proezas.kt`). Cada partido se mira por lo que es: **enorme** (4 goles, o 5

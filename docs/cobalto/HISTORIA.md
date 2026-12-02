@@ -10,6 +10,15 @@ versiones, comparar y mezclar, exportar (texto, Markdown, Word, PDF) e importar,
 Sin migración: usa los mismos documentos que Atrio y Atrio del PC (`/users/<uid>/escritos`), con el formato de `docs/escribir.md` de Atrio.
 Lo que escribas en el PC aparece aquí al momento, y al revés.
 
+## 0.10.1 (Nova) — la revisión
+
+- La mezcla entre dispositivos ya no fabrica frases: un párrafo reescrito en un sitio y retocado en otro choca (manda el más nuevo y
+  el otro se guarda como borrador) en vez de juntarse por palabras sueltas.
+- Salir de la cuenta y volver a entrar ya no duplica los párrafos de las escenas tocadas fuera entre medias.
+- Deshacer va por pasos (3 segundos, unas 40 letras o un Intro): tecleando de corrido ya no se lleva el párrafo entero.
+- El título de una escena cambiado en otro dispositivo no se pisa al salir del editor. Tecleando sin parar se guarda cada 4 segundos.
+- El aviso «en la papelera · DESHACER» ya sale.
+
 ## 0.10.0 (Nova) — los mapas de la novela
 
 - **Mapas** en la ficha de la obra: los mapas de ATLAS ligados a ella (miniatura, de qué son y cuántos lugares tienen) y «Abrir en

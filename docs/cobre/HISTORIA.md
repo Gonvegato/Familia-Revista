@@ -9,6 +9,13 @@ es `com.gonzalo.cobre`. Un solo APK para el móvil, la tablet y la tele (Android
 servidor de Xtream Codes (servidor, usuario y contraseña).
 
 
+## 0.10.3 (Pulsar) — la revisión
+
+- En directo no se rinde: tras los primeros intentos sigue reconectando cada medio minuto mientras el canal esté abierto.
+- Lo que el servidor niega (cuenta caducada, demasiadas pantallas, ya no existe) se dice ya, sin 47 segundos de reintentos.
+- Un fallo del decodificador a media emisión intenta reconectar antes de decir que no sabe reproducirlo.
+- Saltar con la duración aún sin saber no vuelve al principio (pisaba por dónde ibas).
+
 ## 0.9.1 — las horas, en las del móvil
 
 - Las horas de los partidos (y qué partidos son «de hoy») van ahora en la zona horaria del móvil, no siempre en la de España: en Irlanda,

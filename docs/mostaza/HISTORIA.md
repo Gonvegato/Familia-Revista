@@ -11,6 +11,15 @@ fuentes, con tu Real-Debrid configurado en el suyo (esas dan enlaces directos, q
 addon de fuentes ni de torrents: los pones tú.
 
 
+## 0.10.3 (Sirius) — la revisión
+
+- Salir del reproductor antes de que cargue (o «probar otra fuente» tras un fallo) ya no borra por dónde ibas, aquí y en la cuenta.
+- El episodio siguiente ya no puede quedar «visto» sin haberlo visto; al cambiar de fuente la anterior deja de sonar al momento.
+- Con la app detrás o la pantalla apagada no empieza a reproducir ni corre la cuenta atrás del siguiente; la pantalla se queda
+  encendida mientras prepara un torrent.
+- «Siguiente» tras un especial no pone el T1·E1; saltar mientras carga no vuelve al principio; «volver a ver» algo ya visto, días
+  después, empieza desde el principio y no en los créditos.
+
 ## 0.9.0 — movimiento como Seshat
 
 - La ficha nace del póster o de la fila que tocas y vuelve a ella al cerrarla; con el gesto de atrás de Android 14+ se ve cómo se cierra
