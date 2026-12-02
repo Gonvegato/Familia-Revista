@@ -33,7 +33,9 @@ class MainActivity : ComponentActivity() {
     private fun seguirLeyendoPedido(i: android.content.Intent?) {
         val id = i?.getStringExtra("leer") ?: return
         i.removeExtra("leer")
-        Biblioteca.por(id)?.let { lectorDelante = true; Lector.abrir(this, it) }
+        // (si el libro ya no tiene su archivo aquí, no hay lector que poner delante: a su ficha, que es donde se baja. Antes quedaba la
+        // pantalla en blanco con un aviso.)
+        Biblioteca.por(id)?.let { if (it.enOtroDispositivo) fichaPedida = id else { lectorDelante = true; Lector.abrir(this, it) } }
     }
 
     /** Arrancada solo para abrir el lector: la portada no se pinta debajo (se veía un instante antes del libro); sale al volver. */

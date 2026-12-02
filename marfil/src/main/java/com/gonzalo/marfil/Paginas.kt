@@ -94,18 +94,21 @@ object Paginas {
         val p = prefs(c)
         for (l0 in Biblioteca.libros.toList()) {
             var l = Biblioteca.por(l0.id) ?: continue
+            val pasos = ArrayList<Pair<Int, String>>()
             if (l.paginas == 0 && !l.enOtroDispositivo) {
                 val f = runCatching { File(android.net.Uri.parse(l.uri).path.orEmpty()) }.getOrNull()?.takeIf { it.exists() }
-                f?.let { deArchivo(it, l.archivo.ifBlank { it.name }) }?.let { (num, org) -> l = conPaginas(l, num, org) }
+                f?.let { deArchivo(it, l.archivo.ifBlank { it.name }) }?.let { (num, org) -> pasos += num to org; l = conPaginas(l, num, org) }
             }
             if (conRed && rango(l.paginasOrigen) < rango("openlibrary") && l.titulo.isNotBlank()) {
                 val ult = p.getLong("t:${l.clave}", 0L)
                 if (System.currentTimeMillis() - ult > 7 * 86_400_000L) {
                     p.edit().putLong("t:${l.clave}", System.currentTimeMillis()).apply()
-                    buscar(l.titulo, l.autor)?.let { l = conPaginas(l, it, "openlibrary") }
+                    buscar(l.titulo, l.autor)?.let { pasos += it to "openlibrary"; l = conPaginas(l, it, "openlibrary") }
                 }
             }
-            if (l != l0) { Biblioteca.poner(l); n++ }
+            // Solo las páginas, y sobre el libro tal como esté AHORA: la pregunta a Open Library tarda (hasta 22 s) y, si entre tanto lo
+            // marcabas leído o favorito, guardar la copia de antes lo deshacía, aquí y (con hora más nueva) en tus otros dispositivos.
+            if (l != l0 && pasos.isNotEmpty()) { Biblioteca.cambiar(l0.id) { v -> pasos.fold(v) { x, (num, org) -> conPaginas(x, num, org) } }; n++ }
         }
         return n
     }

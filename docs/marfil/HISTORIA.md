@@ -23,6 +23,13 @@ refleja para valorarlos, y los escritos de Thot se leen aquí.
 - Dos libros con el mismo título ya no comparten archivo en tu nube; «Cambiar de archivo» sube el nuevo.
 - «Salir de la cuenta» sube antes lo pendiente, pide dos toques y la app no vuelve a entrar sola.
 - Menos memoria en libros largos, PDF y cómics; dos cierres raros menos (volumen justo al abrir; volver tras cerrarla Android).
+- «Importar copia» en otro dispositivo: los libros cuyo archivo no está aquí quedan para bajar de tu nube, no como si estuvieran.
+- Buscar el número de páginas ya no deshace lo que hicieras con el libro mientras tanto (marcarlo leído o favorito).
+- El atajo «Seguir leyendo» de un libro que ya no tiene su archivo aquí abre su ficha (quedaba la pantalla en blanco).
+- Donde decía «tu kDrive» dice «tu nube» (es Google Drive o kDrive, la que tengas).
+- Si un libro no se puede abrir, la pantalla del fallo tiene su «← Volver a Lyra» (había que dar «atrás» dos veces).
+- «Objetivo de hoy cumplido» en el lector cuenta lo leído en todos tus libros, como Mau y la portada (contaba solo el abierto y podía
+  anunciarlo dos veces).
 
 ## 0.24.0 (Lyra) — los mapas de las obras
 

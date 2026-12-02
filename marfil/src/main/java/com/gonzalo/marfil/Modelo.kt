@@ -260,7 +260,14 @@ object Biblioteca {
         val deCuenta = vivos.filter { it.texto("t").isNotBlank() }.map { deNodo(it) }
         val nueva = (deCuenta + escritos.values).sortedByDescending { maxOf(it.anadido, 0L) }.distinctBy { it.id }
         // Se llama desde varios hilos a la vez (p. ej. al cambiar una imagen y al bajar su archivo): sin el candado, dos «vaciar + llenar» se cruzan y la lista sale duplicada
-        synchronized(libros) { if (nueva != libros.toList()) { libros.clear(); libros.addAll(nueva) } }
+        synchronized(libros) {
+            if (nueva != libros.toList()) {
+                // En un solo paso para quien lee: entre «vaciar» y «llenar», una pantalla que se pintara justo entonces veía la biblioteca
+                // vacía (la ficha abierta se cerraba sola). Si no se puede aplicar de una vez (otro cambio a la vez), como antes.
+                runCatching { androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot { libros.clear(); libros.addAll(nueva) } }
+                    .onFailure { libros.clear(); libros.addAll(nueva) }
+            }
+        }
         appCtx?.let { c -> Widgets.pedir(c); Portadas.bajarQueFalten(c) }
     }
 
@@ -357,11 +364,21 @@ object Biblioteca {
         put("libros", JSONArray().apply { propios().forEach { put(aJson(it)) } })
     }.toString()
 
+    /**
+     * La copia lleva la ruta del archivo en el dispositivo donde se hizo: en otro (o tras reinstalar) no existe, y el libro quedaba como
+     * «con archivo aquí» («Empezar a leer» sin nada que abrir, y sin ofrecer bajarlo de tu nube). Sin archivo, sin ruta.
+     */
+    internal fun sinArchivoQueNoEsta(l: Libro): Libro {
+        if (l.uri.isBlank()) return l
+        val esta = runCatching { java.io.File(android.net.Uri.parse(l.uri).path.orEmpty()).isFile }.getOrDefault(false)
+        return if (esta) l else l.copy(uri = "")
+    }
+
     /** Importa una copia de seguridad: los libros que no tengas se añaden. */
     fun leer(texto: String, reemplazar: Boolean) {
         val js = JSONObject(texto).optJSONArray("libros") ?: JSONArray()
         val claves = libros.map { it.clave }.toSet()
-        for (i in 0 until js.length()) aLibro(js.getJSONObject(i)).takeIf { reemplazar || it.clave !in claves }?.let { poner(it) }
+        for (i in 0 until js.length()) aLibro(js.getJSONObject(i)).takeIf { reemplazar || it.clave !in claves }?.let { poner(sinArchivoQueNoEsta(it)) }
     }
 
     /** (Ya no hace falta: todo se guarda al cambiar.) */

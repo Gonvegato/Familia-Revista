@@ -150,6 +150,13 @@ function fallo(e) {
     const at = String(e?.stack || '').split('\n').map(l => l.match(/([\w-]+\.m?js):(\d+)/)).find(Boolean)
     $('#carga-txt').textContent = ((e && e.message) || 'No se ha podido abrir el libro.') + ' (' + paso + (at ? ' · ' + at[1] + ':' + at[2] : '') + ')'
     $('.gira').classList.add('oculta')
+    // Y por dónde salir: quedaba el texto del fallo y nada que tocar (solo «atrás» dos veces)
+    if (!$('#carga-volver')) {
+        const b = document.createElement('button')
+        b.id = 'carga-volver'; b.className = 'txt'; b.textContent = '← Volver a Lyra'
+        b.addEventListener('click', () => A.close())
+        $('#carga').append(b)
+    }
 }
 // Si algo se queda colgado, al menos se ve en qué paso
 setTimeout(() => { if (!$('#carga').classList.contains('fuera') && !$('.gira').classList.contains('oculta')) console.error('Lector: sigue cargando en «' + paso + '»') }, 15000)
@@ -470,10 +477,13 @@ function sumar(now) {
 }
 // Tu objetivo de lectura del día (minutos, en Perfil): al cumplirlo mientras lees, un aviso (una vez)
 const META = Number(st.meta) || 0
+// Lo leído hoy en tus OTROS libros (al abrir este): el objetivo es de todos, como en la portada y como lo cuenta Mau. Contando solo este
+// libro, con 20 min en uno y 10 en otro Mau lo celebraba y el lector no; y al llegar a 30 solo en este, lo anunciaba otra vez.
+const OTROS_HOY = { d: today(), ms: Number(st.otrosHoy) || 0 }
 let metaDia = null
 function metaHoy() {
     if (!META) return
-    const d = today(), hecho = (stats.days[d] || 0) >= META * 60000
+    const d = today(), hecho = (stats.days[d] || 0) + (OTROS_HOY.d === d ? OTROS_HOY.ms : 0) >= META * 60000
     if (metaDia === null || metaDia.d !== d) { metaDia = { d, ok: hecho }; return }   // (lo cumplido antes de abrir el libro no avisa)
     if (hecho && !metaDia.ok) { metaDia.ok = true; aviso('Objetivo de hoy cumplido: ' + META + ' min') }
 }

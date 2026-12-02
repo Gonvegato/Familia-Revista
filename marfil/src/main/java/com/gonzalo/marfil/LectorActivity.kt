@@ -651,6 +651,8 @@ class LectorActivity : ComponentActivity() {
                 .put("accent", accentJson())
                 .put("fondo", fondoJson())
                 .put("meta", Ajustes.metaLectura(this@LectorActivity))
+                // (lo leído hoy en los demás libros: el objetivo del día es de todos)
+                .put("otrosHoy", runCatching { java.time.LocalDate.now().toString().let { hoy -> Biblioteca.libros.toList().filter { it.id != id }.sumOf { l -> EstadoLectura.estado(this@LectorActivity, l.id).optJSONObject("stats")?.optJSONObject("days")?.optLong(hoy) ?: 0L } } }.getOrDefault(0L))
                 .put("autor", Biblioteca.por(id)?.autor.orEmpty())
                 .put("settings", ajustesDe(o))
                 .put("annotations", o.optJSONArray("notes") ?: org.json.JSONArray())

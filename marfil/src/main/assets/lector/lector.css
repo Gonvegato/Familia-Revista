@@ -367,3 +367,6 @@ textarea { border-width: 2px; }
 .brillo-fila .deslizar { flex: 1; }
 .brillo-fila .brillo-ico { font-size: 20px; color: var(--muted); }
 .brillo-fila b { min-width: 46px; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* El fallo al abrir: su salida, debajo del texto */
+#carga-volver { margin-top: 18px; padding: 10px 14px; border: 1px solid currentColor; background: none; color: inherit; font: inherit; font-weight: 700; letter-spacing: .04em }

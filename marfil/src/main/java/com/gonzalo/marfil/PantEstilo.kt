@@ -100,7 +100,7 @@ fun PantEstilo(alVolver: () -> Unit) {
             }
             else -> {
                 com.gonzalo.familia.UltimoFallo("Lyra", Charcoal, Muted, Body) { Antetitulo("Último fallo", Modifier.padding(bottom = 4.dp)) }
-                Antetitulo("kDrive y actualizaciones", Modifier.padding(bottom = 4.dp))
+                Antetitulo("Tu nube y actualizaciones", Modifier.padding(bottom = 4.dp))
                 SeccionActualizaciones()
                 Spacer(Modifier.height(14.dp))
                 Filete(2.dp)
@@ -263,7 +263,7 @@ fun AvisoActualizacion() {
     AlertDialog(
         onDismissRequest = { luego = true }, containerColor = Paper, shape = esquina(4.dp),
         title = { Text("$NOMBRE_APP tiene una versión nueva", color = Charcoal, fontFamily = Display, fontWeight = FontWeight.Bold) },
-        text = { Text(if (Actualizador.faltaPermiso) "Hay una versión nueva en tu kDrive. Para instalarla, Android tiene que dejar a $NOMBRE_APP instalar apps: te llevo a ese ajuste." else "Hay una versión nueva en tu kDrive, ya descargada. Android te pedirá confirmar la instalación.", color = Muted, fontFamily = Body) },
+        text = { Text(if (Actualizador.faltaPermiso) "Hay una versión nueva en tu nube. Para instalarla, Android tiene que dejar a $NOMBRE_APP instalar apps: te llevo a ese ajuste." else "Hay una versión nueva en tu kDrive, ya descargada. Android te pedirá confirmar la instalación.", color = Muted, fontFamily = Body) },
         confirmButton = { TextButton({
             if (Actualizador.faltaPermiso) { Actualizador.faltaPermiso = false; ctx.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:${ctx.packageName}"))) }
             else runCatching { Actualizador.instala(ctx, n) }.onFailure { android.widget.Toast.makeText(ctx, "No se pudo instalar: ${it.message}", android.widget.Toast.LENGTH_LONG).show() }
@@ -333,7 +333,7 @@ fun SeccionLibros() {
                     ambito.launch {
                         val r = withContext(Dispatchers.IO) { runCatching { ImportarAtrio.importar(ctx, cands, { i, t -> estado = "Importando $i de $t…" }, sagasAImportar) } }
                         ocupado = false
-                        estado = r.fold({ "Hecho: ${it.nuevos} libros nuevos, ${it.yaEstaban} que ya tenías, ${it.conArchivo} con archivo en kDrive" + (if (it.sagas > 0) " y ${it.sagas} sagas." else ".") }, { e -> e.message ?: "No he podido importar." })
+                        estado = r.fold({ "Hecho: ${it.nuevos} libros nuevos, ${it.yaEstaban} que ya tenías, ${it.conArchivo} con archivo en tu nube" + (if (it.sagas > 0) " y ${it.sagas} sagas." else ".") }, { e -> e.message ?: "No he podido importar." })
                     }
                 }) { Text("Importar", color = Acento, fontWeight = FontWeight.Bold) }
             },

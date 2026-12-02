@@ -129,8 +129,8 @@ fun PantFicha(id: String, alCerrar: () -> Unit, alLeer: (Libro) -> Unit, apertur
     }
     fun bajar(leer: Boolean) {
         if (trabajando != null) return
-        if (!KDrive.on(ctx)) { dice("Conecta tu kDrive (Ajustes → Avanzado) para bajarlo."); return }
-        trabajando = "Bajando de tu kDrive…"
+        if (!KDrive.on(ctx)) { dice("Conecta tu nube (Ajustes → Avanzado) para bajarlo."); return }
+        trabajando = "Bajando de tu nube…"
         ambito.launch {
             val r = withContext(Dispatchers.IO) { runCatching { NubeLibros.leerIndice(ctx); NubeLibros.bajar(ctx, Biblioteca.por(l.id) ?: l) } }
             trabajando = null
@@ -240,7 +240,7 @@ fun PantFicha(id: String, alCerrar: () -> Unit, alLeer: (Libro) -> Unit, apertur
             // La acción principal, ancha y negra; a su lado, lo del archivo
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val texto = when {
-                    l.enOtroDispositivo && enNube != null -> if (trabajando != null) "Bajando…" else "Bajar de tu kDrive (${tamanoLegible(enNube.s)}) y leer"
+                    l.enOtroDispositivo && enNube != null -> if (trabajando != null) "Bajando…" else "Bajar de tu nube (${tamanoLegible(enNube.s)}) y leer"
                     l.enOtroDispositivo -> "Elegir su archivo"
                     l.estado == Estado.LEIDO && frac >= 0.99f -> "Volver a leer"
                     frac > 0.005f -> "Seguir leyendo"
@@ -455,7 +455,7 @@ fun PantFicha(id: String, alCerrar: () -> Unit, alLeer: (Libro) -> Unit, apertur
     if (quitarArchivo) AlertDialog(
         onDismissRequest = { quitarArchivo = false }, containerColor = Paper, shape = esquina(4.dp),
         title = { Text("¿Quitar el archivo?", color = Charcoal, fontFamily = Display, fontWeight = FontWeight.Bold) },
-        text = { Text(if (enNube != null) "Se borra de este dispositivo y puedes volver a bajarlo de tu kDrive cuando quieras. Lo leído y tus subrayados se quedan." else "Ojo: este libro no está en tu kDrive, así que no podrás recuperarlo si no tienes el archivo. Lo leído y tus subrayados se quedan.", color = Muted, fontFamily = Body) },
+        text = { Text(if (enNube != null) "Se borra de este dispositivo y puedes volver a bajarlo de tu nube cuando quieras. Lo leído y tus subrayados se quedan." else "Ojo: este libro no está en tu kDrive, así que no podrás recuperarlo si no tienes el archivo. Lo leído y tus subrayados se quedan.", color = Muted, fontFamily = Body) },
         confirmButton = { TextButton({ Metadatos.quitarArchivo(ctx, l); quitarArchivo = false }) { Text("QUITAR", color = Acento, fontFamily = Body, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp) } },
         dismissButton = { TextButton({ quitarArchivo = false }) { Text("CANCELAR", color = Charcoal, fontFamily = Body, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp) } }
     )
@@ -463,7 +463,7 @@ fun PantFicha(id: String, alCerrar: () -> Unit, alLeer: (Libro) -> Unit, apertur
     if (quitar) AlertDialog(
         onDismissRequest = { quitar = false }, containerColor = Paper, shape = esquina(4.dp),
         title = { Text("¿Quitar «${l.titulo}»?", color = Charcoal, fontFamily = Display, fontWeight = FontWeight.Bold) },
-        text = { Text("Se quita de tu biblioteca (en tus otros dispositivos también) y se borra su archivo de este móvil. En tu kDrive no se toca nada.", color = Muted, fontFamily = Body) },
+        text = { Text("Se quita de tu biblioteca (en tus otros dispositivos también) y se borra su archivo de este móvil. En tu nube no se toca nada.", color = Muted, fontFamily = Body) },
         confirmButton = { TextButton({
             runCatching { File(Uri.parse(l.uri).path.orEmpty()).takeIf { it.exists() }?.delete() }
             Biblioteca.quitar(l.id); quitar = false; alCerrar()
