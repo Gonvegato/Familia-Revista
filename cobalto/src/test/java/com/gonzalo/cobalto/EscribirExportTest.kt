@@ -123,4 +123,19 @@ class EscribirExportTest {
             salida?.let { d -> imgs.take(4).forEachIndexed { i, b -> File(d, "movil-$estilo-${i + 1}.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } } }
         }
     }
+
+    /** Lo pegado de un PDF trae a veces un salto de página o un carácter de control: en el XML de Word y del EPUB no pueden ir. */
+    @Test fun caracteresQueElXmlNoAdmite() {
+        val sucio = "Uno\u000Cdos\u0002 tres\r\ncuatro\rcinco\tseis\uFFFE."
+        assertEquals("Unodos tres\ncuatro\ncinco\tseis.", EscribirExport.limpio(sucio))
+        val igual = "Texto normal — con «comillas», eñes y\nsaltos."
+        assertTrue("lo que está bien no se toca (ni se copia)", EscribirExport.limpio(igual) === igual)
+    }
+
+    /** Un .txt guardado en Windows (sin UTF-8) o con la marca del Bloc de notas se lee bien al importarlo. */
+    @Test fun textosDeWindows() {
+        assertEquals("Capítulo 1\nMañana", EscribirExport.textoDeArchivo("Capítulo 1\nMañana".toByteArray(Charsets.UTF_8)))
+        assertEquals("Capítulo 1\nMañana —dijo", EscribirExport.textoDeArchivo("Capítulo 1\nMañana —dijo".toByteArray(java.nio.charset.Charset.forName("windows-1252"))))
+        assertEquals("# Título", EscribirExport.textoDeArchivo(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + "# Título".toByteArray(Charsets.UTF_8)))
+    }
 }

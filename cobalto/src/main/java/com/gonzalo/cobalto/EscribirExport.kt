@@ -121,7 +121,15 @@ object EscribirExport {
         return sb.toString().trimEnd() + "\n"
     }
 
-    private fun xml(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+    /**
+     * Sin los caracteres que XML 1.0 no admite: llegan pegados de un PDF o de una web (un salto de página, un U+0002…) y con uno solo
+     * Word decía «archivo dañado» y el lector de EPUB no abría el capítulo.
+     */
+    internal fun limpio(s: String): String =
+        if (s.none { (it < ' ' && it != '\n' && it != '\t') || it == '\uFFFE' || it == '\uFFFF' }) s
+        else s.replace("\r\n", "\n").replace('\r', '\n').filter { it == '\n' || it == '\t' || (it >= ' ' && it != '\uFFFE' && it != '\uFFFF') }
+
+    private fun xml(s: String) = limpio(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
     private fun zip(entradas: List<Triple<String, ByteArray, Boolean>>): ByteArray {
         val bos = ByteArrayOutputStream()
@@ -271,6 +279,17 @@ object EscribirExport {
      * Un texto (Markdown o plano) a capítulos: los `# ` o `## ` abren un capítulo; sin títulos, todo va a un capítulo.
      * Devuelve las obras creadas por dentro: el id de la obra.
      */
+    /**
+     * El texto de un .txt o .md tal como viene en el archivo: UTF-8 (sin su marca del principio, que el Bloc de notas pone y hacía que el
+     * primer «# Título» no se reconociera) o, si no lo es —un .txt guardado en Windows «ANSI»—, Windows-1252. Leído siempre como UTF-8,
+     * «Capítulo» y «mañana» llegaban como «Cap�tulo» y «ma�ana» en toda la obra.
+     */
+    fun textoDeArchivo(bytes: ByteArray): String {
+        val utf = bytes.toString(Charsets.UTF_8)
+        val t = if (utf.contains('\uFFFD')) runCatching { bytes.toString(java.nio.charset.Charset.forName("windows-1252")) }.getOrDefault(utf) else utf
+        return t.removePrefix("\uFEFF")
+    }
+
     fun importaTexto(e: Escritos, titulo: String, texto: String): String {
         val obra = e.nuevo(Escritos.T_OBRA, "") { put("titulo", titulo.ifBlank { "Sin título" }) }
         val lineas = texto.replace("\r\n", "\n").split('\n')

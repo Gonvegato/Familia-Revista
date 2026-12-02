@@ -138,7 +138,8 @@ class Escritos(private val dir: File, private val nube: NubeEscritos = NubeEscri
 
     private fun graba(f: File, txt: String) {
         val tmp = File(f.parentFile, f.name + ".tmp")
-        tmp.writeText(txt)
+        // (hasta el disco antes de cambiarle el nombre: sin esto, tras un apagón justo al guardar la escena podía quedar vacía)
+        java.io.FileOutputStream(tmp).use { o -> o.write(txt.toByteArray(Charsets.UTF_8)); runCatching { o.fd.sync() } }
         // (sustituir de una vez; en Windows —Nova del ordenador comparte este archivo— `renameTo` falla si el destino existe y cada guardado
         // acababa escribiendo directamente sobre el documento: un corte a medias lo dejaba roto)
         try {

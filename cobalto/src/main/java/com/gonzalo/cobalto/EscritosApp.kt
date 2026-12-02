@@ -78,7 +78,7 @@ suspend fun Escritos.Companion.sincroniza(ctx: Context): Boolean {
         EscritosApp.fallos++
         e.error = ex.message ?: "sin conexión"
         if (EscritosApp.fallos <= 8) pronto(c, minOf(300_000L, 5_000L * Math.pow(3.0, (EscritosApp.fallos - 1).toDouble()).toLong()))
-        NubeTarea.encolar(c)
+        NubeTarea.encolar(c, siNoHay = true)
         false
     }
 }

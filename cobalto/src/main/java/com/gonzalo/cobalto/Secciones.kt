@@ -234,7 +234,7 @@ fun PantPrincipal(
                 withContext(Dispatchers.IO) {
                     val bytes = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
                     val nombre = (ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: "Importada")
-                    val txt = if (nombre.endsWith(".docx", true)) EscribirExport.textoDeDocx(bytes) else bytes.toString(Charsets.UTF_8)
+                    val txt = if (nombre.endsWith(".docx", true)) EscribirExport.textoDeDocx(bytes) else EscribirExport.textoDeArchivo(bytes)
                     EscribirExport.importaTexto(e, nombre.substringBeforeLast('.'), txt)
                 }
             }

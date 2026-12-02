@@ -135,12 +135,17 @@ fun BigHeader(title: String, overline: String? = null, modifier: Modifier = Modi
 
 /** Con la app cerrada o sin red: una tarea que sube lo pendiente de Escribir en cuanto haya conexión (el CloudSave de Atrio). */
 object NubeTarea {
-    fun encolar(ctx: android.content.Context, retraso: Long = 0L) = runCatching {
+    /**
+     * [siNoHay]: solo si no hay ya una en cola o en marcha. Es lo que pide la propia sincronización cuando falla: con REPLACE, si quien
+     * fallaba era esta misma tarea, se cancelaba a sí misma y arrancaba otra al momento (un bucle sin pausa mientras «hay red» pero la
+     * cuenta no responde: el wifi de un hotel, un 401), y su reintento con espera creciente no llegaba a usarse nunca.
+     */
+    fun encolar(ctx: android.content.Context, retraso: Long = 0L, siNoHay: Boolean = false) = runCatching {
         val req = androidx.work.OneTimeWorkRequestBuilder<NubeWorker>()
             .setConstraints(androidx.work.Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build())
             .setInitialDelay(retraso, java.util.concurrent.TimeUnit.MILLISECONDS)
             .build()
-        androidx.work.WorkManager.getInstance(ctx.applicationContext).enqueueUniqueWork("nube", androidx.work.ExistingWorkPolicy.REPLACE, req)
+        androidx.work.WorkManager.getInstance(ctx.applicationContext).enqueueUniqueWork("nube", if (siNoHay) androidx.work.ExistingWorkPolicy.KEEP else androidx.work.ExistingWorkPolicy.REPLACE, req)
     }
 }
 

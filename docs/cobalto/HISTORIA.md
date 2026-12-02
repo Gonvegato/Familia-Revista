@@ -18,6 +18,10 @@ Lo que escribas en el PC aparece aquí al momento, y al revés.
 - Deshacer va por pasos (3 segundos, unas 40 letras o un Intro): tecleando de corrido ya no se lleva el párrafo entero.
 - El título de una escena cambiado en otro dispositivo no se pisa al salir del editor. Tecleando sin parar se guarda cada 4 segundos.
 - El aviso «en la papelera · DESHACER» ya sale.
+- Exportar: un carácter raro pegado de un PDF o de una web (un salto de página, un U+0002) ya no deja el Word «dañado» ni el EPUB sin abrir.
+- Con la cuenta sin responder (el wifi de un hotel), el trabajo de fondo ya no se relanza sin pausa: espera cada vez más entre intentos.
+- Importar un .txt guardado en Windows ya no llena la obra de «�», y con la marca del Bloc de notas el primer «# Título» sí es un capítulo.
+- Cada guardado llega al disco antes de darse por hecho (un apagón justo entonces podía dejar la escena vacía).
 
 ## 0.10.0 (Nova) — los mapas de la novela
 
