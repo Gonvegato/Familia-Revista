@@ -94,8 +94,11 @@ fun PantHecho(u: Universo, alVolver: () -> Unit, alHecho: () -> Unit, texto0: St
                 if (va != null || texto.isBlank()) return@BotonRedondo
                 EnCurso.ids[clave] = "Leyéndolo…"; aviso = null
                 ambito.launch {
-                    val (l, err) = withContext(Dispatchers.IO) { Motor.entiende(u.id, texto) }
-                    EnCurso.ids.remove(clave); entendido = l; fuera.clear(); aviso = err
+                    // (la marca se quita pase lo que pase: si salías de la pantalla mientras contestaba, «Leyéndolo…» se quedaba para siempre)
+                    try {
+                        val (l, err) = withContext(Dispatchers.IO) { Motor.entiende(u.id, texto) }
+                        entendido = l; fuera.clear(); aviso = err
+                    } finally { EnCurso.ids.remove(clave) }
                 }
             }
             Text(if (Prueba.activo) "Modo prueba: gratis." else "Primero la app te enseña lo que ha entendido (Haiku, menos de un céntimo); no se manda nada hasta que lo confirmes.",
@@ -133,8 +136,7 @@ fun PantHecho(u: Universo, alVolver: () -> Unit, alHecho: () -> Unit, texto0: St
                 EnCurso.ids[clave] = if (e.hayPrecocidad) "Buscando en la web y escribiendo la edición especial…" else "Escribiendo la edición especial…"; aviso = null
                 val conf = Narrador.LoEntendido(quedan, e.hayPrecocidad, e.precocidad, e.pregunta)
                 ambito.launch {
-                    val (ent, err) = withContext(Dispatchers.IO) { Motor.hecho(u.id, texto, conf, r) }
-                    EnCurso.ids.remove(clave)
+                    val (ent, err) = try { withContext(Dispatchers.IO) { Motor.hecho(u.id, texto, conf, r) } } finally { EnCurso.ids.remove(clave) }
                     if (ent != null) alHecho() else aviso = err
                 }
             }

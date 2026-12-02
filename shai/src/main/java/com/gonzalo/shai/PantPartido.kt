@@ -123,7 +123,7 @@ fun BuscarCompeticiones(u: Universo, modifier: Modifier = Modifier) {
         PildoraMarco(va ?: "Buscar sus competiciones", Modifier.padding(top = 6.dp)) {
             if (va != null) return@PildoraMarco
             EnCurso.ids["k" + u.id] = "Buscando sus competiciones…"; aviso = null
-            ambito.launch { aviso = withContext(Dispatchers.IO) { Motor.buscaCompeticiones(u.id) }; EnCurso.ids.remove("k" + u.id) }
+            ambito.launch { try { aviso = withContext(Dispatchers.IO) { Motor.buscaCompeticiones(u.id) } } finally { EnCurso.ids.remove("k" + u.id) } }
         }
         aviso?.let { Text(it, color = Acento, fontFamily = Body, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp)) }
     }

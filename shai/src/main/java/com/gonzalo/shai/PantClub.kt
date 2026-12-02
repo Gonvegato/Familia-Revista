@@ -112,7 +112,7 @@ fun SeccionClub(u: Universo, enInicio: Boolean = false) {
     fun busca(precisa: String = "") {
         if (EnCurso.ids["c" + u.id] != null) return
         EnCurso.ids["c" + u.id] = "Buscando tu club en la web…"; aviso = null
-        ambito.launch { aviso = withContext(Dispatchers.IO) { Motor.identifica(u.id, precisa) }; EnCurso.ids.remove("c" + u.id) }
+        ambito.launch { try { aviso = withContext(Dispatchers.IO) { Motor.identifica(u.id, precisa) } } finally { EnCurso.ids.remove("c" + u.id) } }
     }
     val pendiente = u.clubPorConfirmar
     when {

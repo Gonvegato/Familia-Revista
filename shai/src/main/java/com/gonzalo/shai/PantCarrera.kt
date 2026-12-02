@@ -41,6 +41,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Lo que se está pidiendo a Claude ahora mismo (para no pedirlo dos veces y enseñar que va). */
+/**
+ * Lo que se está pidiendo ahora (por su clave: «Escribiendo…», «Firmando…»). Quien lo pide lo quita SIEMPRE al acabar, en un `finally`:
+ * si cambias de pestaña o sales mientras contesta, la petición sigue y la marca se quita cuando termina (antes se quedaba para siempre y
+ * ya no se podía volver a pedir ni escribir a esa persona hasta cerrar la app).
+ */
 object EnCurso {
     val ids = androidx.compose.runtime.mutableStateMapOf<String, String>()
 }
@@ -220,7 +225,7 @@ private fun TabInicio(u: Universo, entradas: List<Entrada>, convs: List<Conversa
         Spacer(Modifier.height(10.dp))
         val va = EnCurso.ids[e.id]
         Tarjeta(bordeIzq = Coral, alHacer = {
-            if (va == null) { EnCurso.ids[e.id] = "Pidiéndolo…"; ambito.launch { aviso = withContext(Dispatchers.IO) { Motor.reintenta(e.id) }; EnCurso.ids.remove(e.id) } }
+            if (va == null) { EnCurso.ids[e.id] = "Pidiéndolo…"; ambito.launch { try { aviso = withContext(Dispatchers.IO) { Motor.reintenta(e.id) } } finally { EnCurso.ids.remove(e.id) } } }
         }) {
             TituloTarjeta("Falta lo de después")
             TextoTarjeta("Del partido contra ${e.partido?.rival.orEmpty()} (${e.partido?.resultado.orEmpty()}) falta " +
@@ -265,7 +270,7 @@ private fun TabInicio(u: Universo, entradas: List<Entrada>, convs: List<Conversa
     val va = EnCurso.ids[u.id]
     Tarjeta(alHacer = {
         if (va == null && ClaveApi.hay) { EnCurso.ids[u.id] = "Escribiendo lo que pasa…"; aviso = null
-            ambito.launch { aviso = withContext(Dispatchers.IO) { Motor.eventoAhora(u.id).second }; EnCurso.ids.remove(u.id) } }
+            ambito.launch { try { aviso = withContext(Dispatchers.IO) { Motor.eventoAhora(u.id).second } } finally { EnCurso.ids.remove(u.id) } } }
     }) {
         TituloTarjeta(va ?: "¿Qué ha pasado esta semana? →", tam = 17)
         if (va == null) TextoTarjeta(if (Prueba.activo) "Una cosa más, ahora (modo prueba: gratis)" else "Una cosa más, ahora (Sonnet, unos céntimos)", Modifier.padding(top = 2.dp))
@@ -563,7 +568,7 @@ fun PantChat(u: Universo, c: Conversacion, alVolver: () -> Unit, menu0: Boolean 
                     BotonRedondo("No", Modifier.weight(1f), lleno = false) { puerta = false }
                     Box(Modifier.weight(1f).clip(RoundedCornerShape(50)).background(Coral).tocable {
                         puerta = false; val t = porque; porque = ""; EnCurso.ids["h" + p.id] = "…"
-                        ambito.launch { aviso = withContext(Dispatchers.IO) { Motor.puerta(u.id, p.id, t) }; EnCurso.ids.remove("h" + p.id) }
+                        ambito.launch { try { aviso = withContext(Dispatchers.IO) { Motor.puerta(u.id, p.id, t) } } finally { EnCurso.ids.remove("h" + p.id) } }
                     }.padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
                         Text("Darle puerta", color = Color.White, fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 20.sp)
                     }
@@ -584,7 +589,7 @@ fun PantChat(u: Universo, c: Conversacion, alVolver: () -> Unit, menu0: Boolean 
                 Box(Modifier.size(44.dp).clip(RoundedCornerShape(50)).background(if (escrito.isNotBlank() && va == null) Acento else Line)
                     .tocable { if (escrito.isBlank() || va != null) return@tocable
                         val t = escrito; escrito = ""; aviso = null; EnCurso.ids["h" + p.id] = "…"
-                        ambito.launch { aviso = withContext(Dispatchers.IO) { Motor.charla(u.id, p.id, t) }; EnCurso.ids.remove("h" + p.id) } }, contentAlignment = Alignment.Center) {
+                        ambito.launch { try { aviso = withContext(Dispatchers.IO) { Motor.charla(u.id, p.id, t) } } finally { EnCurso.ids.remove("h" + p.id) } } }, contentAlignment = Alignment.Center) {
                     Icon(Icons.AutoMirrored.Filled.Send, "Enviar", tint = if (escrito.isNotBlank() && va == null) SobreAcento else Muted, modifier = Modifier.size(20.dp))
                 }
             }
@@ -628,7 +633,7 @@ private fun TarjetaDecision(e: Entrada, d: Decision) {
     fun contesta(t: String) {
         if (va != null || t.isBlank()) return
         EnCurso.ids[d.id] = "Pasando…"; aviso = null
-        ambito.launch { aviso = withContext(Dispatchers.IO) { Motor.decide(e.id, t) }; EnCurso.ids.remove(d.id) }
+        ambito.launch { try { aviso = withContext(Dispatchers.IO) { Motor.decide(e.id, t) } } finally { EnCurso.ids.remove(d.id) } }
     }
     Tarjeta(borde = Acento) {
         Rotulo("Tienes que decidir" + if (d.enJuego.isNotBlank()) " · te juegas ${d.enJuego}" else "")
@@ -714,7 +719,7 @@ private fun TabOfertas(u: Universo, entradas: List<Entrada>) {
                 BotonRedondo(va ?: "Aceptar", Modifier.weight(1f)) {
                     if (va != null) return@BotonRedondo
                     EnCurso.ids[o.id] = "Firmando…"
-                    ambito.launch { aviso = withContext(Dispatchers.IO) { Motor.oferta(e.id, o.id, true) }; EnCurso.ids.remove(o.id) }
+                    ambito.launch { try { aviso = withContext(Dispatchers.IO) { Motor.oferta(e.id, o.id, true) } } finally { EnCurso.ids.remove(o.id) } }
                 }
                 BotonRedondo("Rechazar", Modifier.weight(1f), lleno = false) { ambito.launch { withContext(Dispatchers.IO) { Motor.oferta(e.id, o.id, false) } } }
             }

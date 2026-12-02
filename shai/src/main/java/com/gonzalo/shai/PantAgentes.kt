@@ -52,7 +52,7 @@ fun PantAgentes(u: Universo, alVolver: () -> Unit) {
                 BotonRedondo(if (va != null) va else "Con ${c.nombre.substringBefore(' ')}", Modifier.fillMaxWidth().padding(top = 12.dp)) {
                     if (va != null) return@BotonRedondo
                     EnCurso.ids[clave] = "Se lo estás contando…"; aviso = null
-                    ambito.launch { aviso = withContext(Dispatchers.IO) { Motor.eligeAgente(u.id, i) }; EnCurso.ids.remove(clave) }
+                    ambito.launch { try { aviso = withContext(Dispatchers.IO) { Motor.eligeAgente(u.id, i) } } finally { EnCurso.ids.remove(clave) } }
                 }
             }
         }
@@ -83,7 +83,7 @@ fun BotonAgente(u: Universo, modifier: Modifier = Modifier) {
         BotonRedondo(va ?: if (tiene) "Cambiar de agente" else "Elegir a tu agente", Modifier.fillMaxWidth(), lleno = false) {
             if (va != null) return@BotonRedondo
             EnCurso.ids[clave] = "Buscando quién te quiere llevar…"; aviso = null
-            ambito.launch { aviso = withContext(Dispatchers.IO) { Motor.candidatos(u.id) }; EnCurso.ids.remove(clave) }
+            ambito.launch { try { aviso = withContext(Dispatchers.IO) { Motor.candidatos(u.id) } } finally { EnCurso.ids.remove(clave) } }
         }
         u.suAgente?.let { Text("Ahora te lleva ${it.nombre} (se queda el ${u.comision} %).", color = Muted, fontFamily = Body, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 4.dp)) }
         aviso?.let { Nota(it, Modifier.padding(top = 4.dp), color = Coral) }

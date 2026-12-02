@@ -409,7 +409,7 @@ private fun Memoria(u: Universo) {
         PildoraMarco(va ?: (if (Prueba.activo) "Rehacerlo ahora (gratis en modo prueba)" else "Rehacerlo ahora (un céntimo)")) {
             if (va != null || !ClaveApi.hay) return@PildoraMarco
             EnCurso.ids["m" + u.id] = "Recordando…"
-            ambito.launch { aviso = withContext(Dispatchers.IO) { Motor.recuerda(u.id) }; EnCurso.ids.remove("m" + u.id) }
+            ambito.launch { try { aviso = withContext(Dispatchers.IO) { Motor.recuerda(u.id) } } finally { EnCurso.ids.remove("m" + u.id) } }
         }
     }
     aviso?.let { Nota(it, Modifier.padding(top = 4.dp), color = Acento) }
@@ -730,7 +730,7 @@ fun CerrarTemporada(u: Universo, preguntando0: Boolean = false) {
             " No se puede deshacer.", color = Muted, fontFamily = Body) },
         confirmButton = { TextButton({
             preguntando = false; EnCurso.ids["t" + u.id] = "Cerrando la temporada…"; aviso = null
-            ambito.launch { aviso = withContext(Dispatchers.IO) { Motor.cierraTemporada(u.id) }; EnCurso.ids.remove("t" + u.id) }
+            ambito.launch { try { aviso = withContext(Dispatchers.IO) { Motor.cierraTemporada(u.id) } } finally { EnCurso.ids.remove("t" + u.id) } }
         }) { Text("CERRARLA", color = Acento, fontFamily = Body, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp) } },
         dismissButton = { TextButton({ preguntando = false }) { Text("AÚN NO", color = Charcoal, fontFamily = Body, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp) } })
 }
