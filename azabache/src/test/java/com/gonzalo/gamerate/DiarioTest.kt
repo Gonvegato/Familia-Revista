@@ -289,4 +289,20 @@ class DiarioTest {
         assertTrue(n.comparte)
         assertFalse(n.foto.isNotBlank())
     }
+
+    /** Lo que tu pareja no comparte de su diario no se queda guardado en este móvil (antes solo se dejaba de pintar). */
+    @Test fun loQueTuParejaNoComparteNoSeGuardaAqui() {
+        val diario = JSONArray()
+            .put(JSONObject().put("id", 1).put("dia", 20000).put("texto", "esto sí").put("comp", true))
+            .put(JSONObject().put("id", 2).put("dia", 20001).put("texto", "esto es solo mío"))
+        val o = JSONObject().put("user", "laura").put("data", JSONObject().put("diario", diario).put("kinds", JSONArray()).toString())
+        val guardado = Couple.soloLoCompartido(o).toString()
+        assertFalse(guardado.contains("solo mío"))
+        val d = JSONObject(JSONObject(guardado).getString("data"))
+        assertEquals(1, d.getJSONArray("diario").length()); assertEquals("esto sí", d.getJSONArray("diario").getJSONObject(0).getString("texto"))
+        assertNotNull("lo demás, intacto", d.optJSONArray("kinds")); assertEquals("laura", JSONObject(guardado).getString("user"))
+        // Sin diario, o con datos que no se leen, se queda como llegó
+        assertEquals("{}", JSONObject(Couple.soloLoCompartido(JSONObject().put("data", "{}")).getString("data")).toString())
+        assertEquals("x", Couple.soloLoCompartido(JSONObject().put("data", "x")).getString("data"))
+    }
 }

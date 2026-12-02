@@ -191,6 +191,8 @@ object CosasMostaza {
 
     private val guardadas = HashMap<String, Set<Long>>()
     private val porBorrar = HashMap<Pair<Int, Long>, String>()
+    /** Lo recién borrado de verdad (ficha → su título en la cuenta), para que «Deshacer» recupere ESE y no cree otro (ver [Cosas]). */
+    private val recienBorradas = HashMap<Pair<Int, Long>, String>()
 
     /**
      * Guarda una lista de una categoría de películas o series: solo lo que has cambiado tú ([antes]: la lista como la tenías). Lo que se va
@@ -226,7 +228,7 @@ object CosasMostaza {
             val enCurso = guardadas["${k.id}:false"] ?: v.plays.map { it.id }.toSet()
             for ((x, ref) in porBorrar.entries.filter { it.key.first == k.id }.toList()) {
                 porBorrar.remove(x)
-                if (x.second !in enVistas && x.second !in enCurso) runCatching { col().borra(ref) }
+                if (x.second !in enVistas && x.second !in enCurso) { runCatching { col().borra(ref) }; recienBorradas[x] = ref }
             }
             guardadas.remove("${k.id}:true"); guardadas.remove("${k.id}:false")
         }
@@ -254,7 +256,7 @@ object CosasMostaza {
     private fun escribe(c: Context, k: Kind, v: Vista, id: Long, o: JSONObject, antes: JSONObject?, valorada: Boolean) {
         val col = col()
         val tipo = tipoDe(k) ?: return
-        val ref = v.refPorId[id] ?: col.todos().values.firstOrNull { it.entero("azid") == id && it.entero("azk").toInt() == k.id }?.ref ?: refNuevo(k, id)
+        val ref = v.refPorId[id] ?: col.todos().values.firstOrNull { it.entero("azid") == id && it.entero("azk").toInt() == k.id }?.ref ?: recienBorradas.remove(k.id to id) ?: refNuevo(k, id)
         val actual = v.nodoPorId[id] ?: col.todos()[ref]
         val cambios = LinkedHashMap<String, Any?>()
         fun cambiado(x: String) = antes == null || Store.canon(antes.opt(x)) != Store.canon(o.opt(x))
@@ -339,5 +341,5 @@ object CosasMostaza {
     }
 
     /** (Para las pruebas.) */
-    fun olvidaParaPruebas() { synchronized(this) { cache.clear(); sucias.clear(); oyendoDe = null; guardadas.clear(); porBorrar.clear() }; siempreParaPruebas = false }
+    fun olvidaParaPruebas() { synchronized(this) { cache.clear(); sucias.clear(); oyendoDe = null; guardadas.clear(); porBorrar.clear(); recienBorradas.clear() }; siempreParaPruebas = false }
 }

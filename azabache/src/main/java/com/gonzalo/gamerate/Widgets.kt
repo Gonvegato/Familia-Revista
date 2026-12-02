@@ -484,6 +484,36 @@ object Widgets {
         }
     }
 
+    /** Todos los widgets que haya, ahora (desde un trabajo de fondo: sin la espera de [pedir]). */
+    suspend fun pintarTodos(ctx: Context) {
+        val app = ctx.applicationContext
+        val mgr = runCatching { AppWidgetManager.getInstance(app) }.getOrNull() ?: return
+        for (t in WTipo.entries) {
+            val ids = runCatching { mgr.getAppWidgetIds(ComponentName(app, clase(t))) }.getOrNull() ?: continue
+            for (id in ids) try { pintarUno(app, t, id) } catch (e: CancellationException) { throw e } catch (e: Exception) { com.gonzalo.familia.Fallos.apunta("widget", e) }
+        }
+    }
+
+    @Volatile private var medianochePuesta = false
+    /** Cuánto falta para que cambie el día (y 20 s más). */
+    internal fun hastaMedianoche(ahora: java.time.ZonedDateTime = java.time.ZonedDateTime.now()): Long =
+        java.time.Duration.between(ahora, ahora.toLocalDate().plusDays(1).atStartOfDay(ahora.zone).plusSeconds(20)).toMillis()
+
+    /**
+     * Al cambiar el día se repintan los widgets: el calendario, «La cita», «Tal día como hoy» y las cabeceras con fecha seguían en «ayer»
+     * hasta que Android los refrescaba (cada 3 horas) o abrías la app. [otraVez]: lo pide el propio trabajo, para la noche siguiente.
+     */
+    fun programaMedianoche(ctx: Context, otraVez: Boolean = false) {
+        if (medianochePuesta && !otraVez) return
+        medianochePuesta = true
+        runCatching {
+            val req = androidx.work.OneTimeWorkRequestBuilder<MedianocheWorker>().setInitialDelay(hastaMedianoche(), java.util.concurrent.TimeUnit.MILLISECONDS).build()
+            // (desde la app, solo si no hay ya uno puesto; el propio trabajo, al acabar, se sustituye por el de mañana)
+            androidx.work.WorkManager.getInstance(ctx.applicationContext).enqueueUniqueWork("widgets_dia",
+                if (otraVez) androidx.work.ExistingWorkPolicy.REPLACE else androidx.work.ExistingWorkPolicy.KEEP, req)
+        }
+    }
+
     /** Algo cambió en la app (una ficha, lo leído, el estilo): se repintan los widgets que haya, sin prisa. */
     fun pedir(ctx: Context) {
         val app = ctx.applicationContext
@@ -492,6 +522,7 @@ object Widgets {
             runCatching { mgr.getAppWidgetIds(ComponentName(app, clase(t))) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { t to it }
         }
         if (hay.isEmpty()) return
+        programaMedianoche(app)
         pendiente?.cancel()
         pendiente = scope.launch {
             delay(1_200)
@@ -1325,5 +1356,14 @@ object Widgets {
                 ante("hoy", w - pad - 40f, h - pad - 10f, 40f, gris, 7.5f, Layout.Alignment.ALIGN_OPPOSITE)
             }
         }
+    }
+}
+
+/** El repintado de los widgets al cambiar el día ([Widgets.programaMedianoche]); al acabar deja puesto el de la noche siguiente. */
+class MedianocheWorker(ctx: Context, p: androidx.work.WorkerParameters) : androidx.work.CoroutineWorker(ctx, p) {
+    override suspend fun doWork(): Result {
+        runCatching { withTimeoutOrNull(60_000L) { Widgets.pintarTodos(applicationContext) } }
+        Widgets.programaMedianoche(applicationContext, otraVez = true)
+        return Result.success()
     }
 }

@@ -12,6 +12,8 @@
         <package android:name="com.gonzalo.gamerate" />
         <package android:name="com.gonzalo.mostaza" />
         <package android:name="com.gonzalo.cobre" />
+        <!-- Eclipse: también guarda la sesión de la cuenta (está en LaFamilia.APPS); sin esto las hermanas no la veían para pedírsela -->
+        <package android:name="com.gonzalo.ammit" />
         <!-- ATLAS: los mapas de las novelas (repositorio Gonvegato/Atlas) -->
         <package android:name="com.gonzalo.atlas" />
     </queries>

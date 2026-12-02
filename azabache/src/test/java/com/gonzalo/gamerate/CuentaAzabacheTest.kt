@@ -188,6 +188,30 @@ class CuentaAzabacheTest {
         espera("con la portada de Bastet") { store.loadPlays(GAMES.id).singleOrNull { it.name == "Hades" }?.cover?.let { it.isNotBlank() && java.io.File(it).isFile } == true }
     }
 
+    /**
+     * Quitar por error un juego pendiente que vino de Orion (Polaris no lo había tocado nunca) y «Deshacer» pasado el momento: vuelve EL
+     * MISMO juego de la cuenta, con sus lanzadores, y no otro con el mismo nombre.
+     */
+    @Test fun borrarYDeshacerRecuperaElMismoJuegoDeOrion() {
+        otra.coleccion("juegos").pon("j_dddddddddddd", mapOf("t" to "Celeste", "pl" to "PC", "estado" to "pendiente", "k" to listOf("steam:504230")))
+        sincroniza()
+        assertTrue(Cosas.activa(ctx))
+        val p0 = store.loadPlays(GAMES.id); val x = p0.single { it.name == "Celeste" }
+        // Lo quitas…
+        store.savePlays(p0.filter { it.id != x.id }, GAMES.id, p0)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
+        sincroniza()
+        assertTrue("borrado en la cuenta", otra.coleccion("juegos").todos()["j_dddddddddddd"]!!.borrado)
+        // …y «Deshacer»: la ficha vuelve tal cual estaba
+        val p1 = store.loadPlays(GAMES.id)
+        store.savePlays(p1 + x, GAMES.id, p1)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
+        sincroniza()
+        val celestes = otra.coleccion("juegos").vivos().filter { it.texto("t") == "Celeste" }
+        assertEquals("uno solo, y el de siempre", listOf("j_dddddddddddd"), celestes.map { it.ref })
+        assertFalse(otra.coleccion("juegos").todos()["j_dddddddddddd"]!!.borrado)
+    }
+
     @Test fun unLibroQueEstasLeyendoNuncaSaleLeidoConUnCero() {
         val kid = Hermanas.kidDe("libro:dune:frank herbert")
         otra.coleccion("libros").pon(kid, mapOf("clave" to "libro:dune:frank herbert", "t" to "Dune", "a" to "Frank Herbert", "estado" to "en_curso", "fr" to 0.3))

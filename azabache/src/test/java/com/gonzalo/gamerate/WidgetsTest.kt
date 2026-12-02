@@ -217,4 +217,16 @@ class WidgetsTest {
         val i = org.robolectric.Shadows.shadowOf(pi).savedIntent
         assertEquals(MainActivity::class.java.name, i.component?.className)
     }
+
+    /** El repintado del cambio de día se pone para justo después de medianoche, en la hora de este móvil. */
+    @Test fun elRepintadoDelDiaEsJustoTrasMedianoche() {
+        val madrid = java.time.ZoneId.of("Europe/Madrid")
+        val tarde = java.time.ZonedDateTime.of(2026, 12, 2, 23, 59, 50, 0, madrid)
+        assertEquals(30_000L, Widgets.hastaMedianoche(tarde))
+        val manana = java.time.ZonedDateTime.of(2026, 12, 2, 0, 0, 30, 0, madrid)
+        assertEquals(24 * 3_600_000L - 10_000L, Widgets.hastaMedianoche(manana))
+        // La noche del cambio de hora (29 de marzo de 2026: el día tiene 23 horas)
+        val cambio = java.time.ZonedDateTime.of(2026, 3, 29, 0, 0, 20, 0, madrid)
+        assertEquals(23 * 3_600_000L, Widgets.hastaMedianoche(cambio))
+    }
 }

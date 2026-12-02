@@ -254,6 +254,19 @@ object Couple {
         o.optLong("updated", 0L) to countItems(o.optString("data", "{}"))
     }
 
+    /**
+     * Lo de tu pareja tal como se guarda en este móvil: sin las entradas de su diario que no comparte contigo. Antes se guardaban todas
+     * (en claro, en las preferencias) y «Tu pareja la ve en tu diario» solo era un filtro al pintar.
+     */
+    internal fun soloLoCompartido(o: JSONObject): JSONObject {
+        val d = runCatching { JSONObject(o.getString("data")) }.getOrNull() ?: return o
+        val todas = d.optJSONArray("diario") ?: return o
+        val suyas = JSONArray()
+        for (i in 0 until todas.length()) todas.optJSONObject(i)?.let { if (it.optBoolean("comp")) suyas.put(it) }
+        d.put("diario", suyas); o.put("data", d.toString())
+        return o
+    }
+
     /** Baja lo último de tu pareja (null si aún no ha subido nada o todavía no ha puesto tu usuario en su app). */
     suspend fun pull(store: Store): Partner? = withContext(Dispatchers.IO) {
         if (!store.paired || store.partnerUid.isBlank()) return@withContext null
@@ -261,7 +274,7 @@ object Couple {
         val p = parse(o)
         runCatching { HorasPc.bajar(store.contexto, store, store.partnerUid) }
         o.remove("_dev")
-        store.partnerRaw = o.toString()
+        store.partnerRaw = soloLoCompartido(o).toString()
         store.partnerId = store.partnerUid
         if (store.partnerUser.isBlank() && o.optString("user").isNotBlank()) store.partnerUser = o.optString("user")
         p
@@ -896,8 +909,9 @@ fun CoupleSettings(store: Store, onPartner: (Partner?) -> Unit, onRestored: () -
             title = { Text("¿Recuperar la copia de ${r.name}?", fontFamily = Display) },
             text = {
                 Text(
-                    "Se sustituirán todos tus datos de este dispositivo por los de esa copia (${r.count} fichas). " +
-                        "Si te equivocas, en Copia de seguridad podrás deshacerlo."
+                    // (decía «de este dispositivo»: lo propio vive en la cuenta, así que el cambio llega a todos)
+                    "Tus datos pasan a ser los de esa copia (${r.count} fichas), en tu cuenta y en todos tus dispositivos: lo que añadieras " +
+                        "después de ella (entradas del diario, sagas, categorías) se quita. Si te equivocas, en Copia de seguridad podrás deshacerlo."
                 )
             },
             confirmButton = {

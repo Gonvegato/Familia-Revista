@@ -909,7 +909,12 @@ private fun AppContenido(
     fun atras() {
         val v = volverSaga
         val cur = screen
-        if (v != null && (cur is Screen.PlayDetail || cur is Screen.Edit) && sagas.any { it.id == v }) { volverSaga = null; screen = Screen.Saga(v) }
+        // Atrás de Android hace lo mismo que el «← Volver» de cada pantalla: del apunte y de elegir imágenes se vuelve a la ficha, y del alta
+        // a mano al buscador. Antes sacaba de la ficha entera, a la portada.
+        if (cur is Screen.Note) screen = Screen.PlayDetail(myPlays.find { it.id == cur.play.id } ?: cur.play)
+        else if (cur is Screen.Art && !cur.chain && !cur.home) { val p = cur.play; screen = if (p != null) Screen.PlayDetail(p, editing = !Skin.revista) else Screen.Edit(cur.game, cur.isNew, editing = cur.isNew || !Skin.revista) }
+        else if (cur is Screen.Search && cur.manual) screen = Screen.Search(cur.forPlay)
+        else if (v != null && (cur is Screen.PlayDetail || cur is Screen.Edit) && sagas.any { it.id == v }) { volverSaga = null; screen = Screen.Saga(v) }
         else { volverSaga = null; screen = Screen.Home }
     }
     // Las fichas abren su saga (o la crean) sin saber nada de la app

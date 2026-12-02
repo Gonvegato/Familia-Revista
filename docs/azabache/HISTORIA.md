@@ -19,6 +19,13 @@ aquí tal cual (con su «Añadir»).
 - Los marcadores de nota en barra solo se mueven arrastrando de lado; una foto que llega de otro dispositivo no reinicia el formulario.
 - Cifras: el año elegido y el interruptor de pareja se comportan; el atajo del icono abre Cifras. Escritos: Atrás vuelve un paso.
 - Cerrar sesión: dos toques, sube antes lo pendiente y la copia de Drive no se sobrescribe vacía. Textos y nombres de archivo al día.
+- Las entradas del diario que tu pareja no comparte ya no se guardan en tu móvil (antes llegaban todas y solo se dejaban de pintar).
+- Eclipse, a la vista de las hermanas: si la cuenta la tiene ella, las demás ya pueden pedírsela.
+- Atrás de Android hace lo mismo que «← Volver»: del apunte y de elegir imágenes se vuelve a la ficha (antes, a la portada).
+- Los widgets con fecha (el calendario, «La cita», «Tal día como hoy») cambian de día poco después de medianoche; seguían en «ayer»
+  hasta tres horas.
+- Quitar una ficha que vino de Orion o de Sirius y «Deshacer» pasado un momento recupera esa misma ficha: antes creaba otra con el mismo
+  nombre (sin lanzadores, sin horas, sin portada) y la de verdad seguía borrada.
 
 ## 1.12.0 (Polaris) — los mapas de las obras
 
