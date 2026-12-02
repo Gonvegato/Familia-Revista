@@ -74,7 +74,7 @@ class GuardarTest {
         rule.setContent { WidgetsTheme { Surface(Modifier.fillMaxSize()) { WidgetsApp() } } }
 
         // Una plantilla → el fondo de un color, la tinta del acento, la letra de títulos Vitrina y el texto al 140 %
-        toca("Usar esta →")
+        toca("Como ahora →")   // (el pie de la plantilla es su variación: la primera, «Portada», es «Como ahora»)
         toca("Colores"); toca("Color")
         toca("Tinta de tu estilo"); tocaUltimo("Acento"); toca("Ponerlo")
         toca("Letras"); toca("De los títulos"); toca("Vitrina")
@@ -98,7 +98,7 @@ class GuardarTest {
         val antes = imagenes(mgr.getViewFor(id)).map { it.copy(it.config ?: android.graphics.Bitmap.Config.ARGB_8888, false) }
 
         // Su ficha → Editar → un degradado → Guardar diseño
-        toca("Aún no está en tu pantalla").also { } // (o «En tu pantalla de inicio: 1»: la tarjeta del diseño)
+        toca("Como ahora")   // (la tarjeta del diseño: su pie es su variación; el «En tu pantalla de inicio: 1» aún no se ha repintado)
         toca("Editar")
         toca("Colores"); toca("Degradado")
         toca("Guardar diseño")

@@ -350,7 +350,13 @@ class Familia(
             // Sin índice (reglas viejas): se baja entera
             if (r.codigo != 400) throw Red.SinRed("La cuenta respondió ${r.codigo}")
         }
-        val todo = getJson(ruta).comoMapa()
+        // (Firebase devuelve una lista si las claves de un nodo son números seguidos: se lee por su posición, no como «nada»)
+        val todo = when (val j = getJson(ruta)) {
+            null -> emptyMap()
+            is List<*> -> j.withIndex().filter { it.value != null }.associate { it.index.toString() to it.value }
+            is Map<*, *> -> j.comoMapa()
+            else -> throw Red.SinRed("La cuenta contestó algo que no es una colección en $ruta")
+        }
         val cambios = c.recibe(todo, completa = true)
         c.guarda()
         return cambios.size
@@ -363,7 +369,11 @@ class Familia(
             r = red.pedir("GET", sesion.url(ruta, conPase = true))
         }
         if (!r.ok) throw Red.SinRed("La cuenta respondió ${r.codigo} en $ruta")
-        return runCatching { Json.lee(r.cuerpo) }.getOrNull()
+        // Un cuerpo que no se entiende (una respuesta cortada, la página de un portal cautivo…) NO es «la cuenta está vacía»: se reintenta
+        // más tarde. Antes se tomaba por vacío y, en una bajada entera, se borraba todo lo de la colección en este dispositivo.
+        val texto = r.cuerpo.trim()
+        if (texto.isEmpty() || texto == "null") return null
+        return runCatching { Json.lee(texto) }.getOrElse { throw Red.SinRed("La cuenta contestó algo que no se entiende en $ruta") }
     }
 
     // ---------- Al momento ----------
