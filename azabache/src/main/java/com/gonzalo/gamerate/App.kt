@@ -137,6 +137,10 @@ private fun AppContenido(
     var screen by remember { mutableStateOf<Screen>(Screen.Home) }
     // Desde Apariencia, las otras pestañas de Ajustes
     LaunchedEffect(AjustesNav.ir) { AjustesNav.ir?.let { screen = it; AjustesNav.ir = null } }
+    // (Apariencia va por encima de la app: si llegaste a ella desde Cuenta o Claves, al cerrarla te quedabas en esa pestaña y no en la portada)
+    LaunchedEffect(AjustesNav.alCerrarApariencia) {
+        if (AjustesNav.alCerrarApariencia) { if (screen is Screen.Profile || screen is Screen.Settings) screen = Screen.Home; AjustesNav.alCerrarApariencia = false }
+    }
     // El número especial abierto desde Estadísticas (el año), encima de todo
     var especialYear by remember { mutableStateOf<Int?>(null) }
     var syncTick by remember { mutableStateOf(0) }
@@ -289,8 +293,10 @@ private fun AppContenido(
     }
 
     // El interruptor del calendario y las estadísticas de tu pareja solo vale en esas dos pestañas.
-    LaunchedEffect(tab, section, screen) {
-        if (section == -1 || screen !is Screen.Home || (tab != 2 && tab != 3)) Mode.calP = false
+    // (se apaga solo al salir del Diario y de Cifras. Antes miraba las pestañas de la interfaz antigua y se apagaba con cualquier
+    // cambio: al pasar de «Videojuegos» a «Libros» en Cifras, o al abrir una ficha del diario de tu pareja)
+    LaunchedEffect(dest, screen) {
+        if (dest != 4 && screen !is Screen.Stats && screen !is Screen.PartnerItem) Mode.calP = false
     }
     LaunchedEffect(partner) { if (partner == null) { Mode.calP = false; Mode.viewP = false } }
     // Una ficha de tu pareja abierta desde lo tuyo también va con su tema.
@@ -628,11 +634,11 @@ private fun AppContenido(
                     }
                     ExportMode.Pdf -> {
                         val ok = withContext(Dispatchers.IO) { Export.savePdf(ctx, bm, name) }
-                        say(if (ok) "PDF guardado en Descargas/GameRate" else "No se pudo guardar")
+                        say(if (ok) "PDF guardado en Descargas/Polaris" else "No se pudo guardar")
                     }
                     ExportMode.Jpg -> {
                         val ok = withContext(Dispatchers.IO) { Export.saveJpg(ctx, bm, name) }
-                        say(if (ok) "JPG guardado en Imágenes/GameRate" else "No se pudo guardar")
+                        say(if (ok) "JPG guardado en Imágenes/Polaris" else "No se pudo guardar")
                     }
                 }
             } catch (e: Exception) { say("Error: ${e.message}") }
@@ -644,7 +650,7 @@ private fun AppContenido(
             say("Preparando tu resumen…")
             try {
                 val bm = Export.renderYear(ctx, k, list, y, store.myName)
-                val uri = withContext(Dispatchers.IO) { Export.saveJpgUri(ctx, bm, "ronron-$y-${normName(k.title)}") }
+                val uri = withContext(Dispatchers.IO) { Export.saveJpgUri(ctx, bm, "polaris-$y-${normName(k.title)}") }
                 if (uri != null) Export.share(ctx, uri, "Mi $y en Polaris") else say("No se pudo preparar la imagen")
             } catch (e: Exception) { say("Error: ${e.message}") }
         }
@@ -870,7 +876,8 @@ private fun AppContenido(
             when {
                 openGo.startsWith("add") -> { if (sec == 0) Hermanas.abrir(ctx, Hermanas.PAQ_HIEDRA) else Hermanas.abrir(ctx, Hermanas.PAQ_MARFIL) }
                 openGo.startsWith("next") -> { tab = 4; screen = Screen.Home }
-                openGo.startsWith("stats") -> { tab = 3; screen = Screen.Home }
+                // (antes ponía una pestaña de la interfaz antigua y el atajo «Cifras» del icono abría la portada)
+                openGo.startsWith("stats") -> screen = Screen.Stats
                 else -> screen = Screen.Home
             }
             onOpenHandled()
@@ -893,7 +900,8 @@ private fun AppContenido(
         volverSaga = null
         dest = d
         segment = 0
-        section = when (d) { 1 -> 0; 2 -> 1; 3 -> cineKindId(); 4 -> diaryKind; else -> -1 }
+        // (las páginas de las categorías propias son 100 + su id: sin esto, la app entera trabajaba con «Videojuegos» estando en ellas)
+        section = when (d) { 1 -> 0; 2 -> 1; 3 -> cineKindId(); 4 -> diaryKind; else -> if (d >= 100) d - 100 else -1 }
         screen = Screen.Home
     }
 
@@ -1076,8 +1084,11 @@ private fun AppContenido(
             val capaLib = capa?.getOrNull(4) == "lib"
             val capaKind = capa?.getOrNull(5)?.toIntOrNull()?.let { id -> (if (pv) partner!!.allKinds else myKinds).find { it.id == id } } ?: kind
             CompositionLocalProvider(LocalShared provides sharedScope, LocalAnim provides this) {
-            // Cuando llegan fotos tuyas de otro dispositivo, las imágenes se vuelven a pintar (antes salía el hueco)
-            androidx.compose.runtime.key(Photos.version) {
+            // Cuando llegan fotos tuyas de otro dispositivo, las imágenes se vuelven a pintar (antes salía el hueco). Salvo donde estás
+            // escribiendo algo (valorar, apuntar, Ajustes, buscar, notas en masa): volver a crear esas pantallas tiraba la nota, la
+            // opinión o la clave a medio teclear si justo llegaba una foto de otro dispositivo.
+            val escribiendoAlgo = s is Screen.Edit || s is Screen.Note || s is Screen.Settings || s is Screen.Search || s is Screen.MassScore || s is Screen.PlayDetail
+            androidx.compose.runtime.key(if (escribiendoAlgo) 0 else Photos.version) {
             if (s is String) {
                 val p = partner
                 val pendingRecs = if (pv) emptyList() else p?.recs?.filter { it.id !in recsDone }?.sortedByDescending { it.time } ?: emptyList()
@@ -1096,12 +1107,13 @@ private fun AppContenido(
                     LibraryScreen(
                         k, if (pv) partner!!.games(k) else gamesOf(k), if (pv) partner!!.plays(k) else playsOf(k), side, pv, segment, { segment = it },
                         onOpenPlay = { openPlay(k, it) },
-                        onOpenGame = { screen = if (pv) Screen.PartnerItem(k.id, it.id) else Screen.Edit(it, false) },
+                        // (cada acción pone antes su categoría: la ficha, el alta, las cifras y la ruleta son las de ESTA página, no las de la última elegida)
+                        onOpenGame = { section = k.id; screen = if (pv) Screen.PartnerItem(k.id, it.id) else Screen.Edit(it, false) },
                         // (los juegos se añaden en Hiedra y los libros en Marfil: aquí solo se valoran)
-                        onAdd = if (pv || k.isGame || k.isBook) null else ({ forPlay -> screen = Screen.Search(forPlay) }),
-                        onStats = { screen = Screen.Stats },
+                        onAdd = if (pv || k.isGame || k.isBook) null else ({ forPlay -> section = k.id; screen = Screen.Search(forPlay) }),
+                        onStats = { section = k.id; screen = Screen.Stats },
                         onDiscover = null,
-                        onWheel = if (pv) null else ({ wheelOpen = true }),
+                        onWheel = if (pv) null else ({ section = k.id; wheelOpen = true }),
                         sagas = if (!pv) sagas.filter { it.kind == k.id } else null,
                         onOpenSaga = { screen = Screen.Saga(it.id) },
                         onCreateSaga = { n, ids -> screen = Screen.Saga(newSaga(n, ids, k.id).id) },
@@ -1344,12 +1356,12 @@ private fun AppContenido(
                     },
                     studioMsg = studioMsg, onFillStudios = { fillStudios() },
                     driveName = driveName, driveInfo = remember(driveTick, driveName) { driveInfo() },
-                    onDriveLink = { driveCreate.launch("ronron-copia.json") },
+                    onDriveLink = { driveCreate.launch("polaris-copia.json") },
                     onDriveRestore = { driveOpen.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*")) },
                     onDriveNow = { scope.launch { val ok = DriveBackup.save(ctx, store); driveTick++; say(if (ok) "Copia guardada en Drive" else "No se pudo guardar en Drive") } },
                     onDriveUnlink = { DriveBackup.unlink(ctx, store); driveName = null; say("Drive desvinculado") },
                     nube = { NubeSettings { say(it) } },
-                    onExport = { exporter.launch("valorin-datos.json") },
+                    onExport = { exporter.launch("polaris-datos.json") },
                     onImport = { importer.launch(arrayOf("*/*")) },
                     onUndoImport = if (undoImport) ({
                         store.undoImport()
@@ -1509,9 +1521,13 @@ private fun AppContenido(
                         onFinish = { p ->
                             val b = p.baremo()
                             val notes = p.entries.filter { it.note.isNotBlank() }.joinToString("\n\n") { it.note }
+                            // Sin apuntes con nota: se queda con la nota que ya tuviera (si lo habías valorado antes) o «sin valorar»
+                            // (las cinco a 0). Antes se guardaba un 50 en todo antes de abrir el formulario: si salías sin guardar,
+                            // quedaba valorado con 50 (y una relectura pisaba la nota de la primera vez).
+                            val antes = gamesOf(kind).find { it.id == p.id }
                             val g = Game(
                                 p.id, p.name, p.cover,
-                                b?.general ?: 50, b?.gfx ?: 50, b?.story ?: 50, b?.music ?: 50, b?.gameplay ?: 50,
+                                b?.general ?: antes?.general ?: 0, b?.gfx ?: antes?.gfx ?: 0, b?.story ?: antes?.story ?: 0, b?.music ?: antes?.music ?: 0, b?.gameplay ?: antes?.gameplay ?: 0,
                                 notes, p.hero, p.start, if (p.end > 0L) p.end else today(), p.creator,
                                 platform = p.platform, pages = p.pages, minutes = p.minutes, updated = now(),
                                 ttbMain = p.ttbMain, ttbExtra = p.ttbExtra, ttbFull = p.ttbFull, ttbSrc = p.ttbSrc,
@@ -1519,7 +1535,7 @@ private fun AppContenido(
                             )
                             val withMins = if (!kind.isBook) (plays.find { it.id == p.id }?.minutes ?: p.minutes) else p.minutes
                             // Si ya lo tenías valorado (lo has rejugado o releído), se conserva lo anterior y se suma lo nuevo.
-                            val prev = gamesOf(kind).find { it.id == p.id }
+                            val prev = antes
                             val fin = if (prev == null) g.copy(minutes = withMins) else g.copy(
                                 review = listOf(prev.review, notes).filter { it.isNotBlank() }.joinToString("\n\n"),
                                 minutes = prev.minutes + withMins, fav = prev.fav,
@@ -1534,7 +1550,13 @@ private fun AppContenido(
                             )
                             setGames(kind, gamesOf(kind).filter { it.id != p.id } + fin)
                             setPlays(kind, playsOf(kind).filter { it.id != p.id })
-                            if (prev != null) say("Ya lo tenías valorado: he juntado tu opinión y tus horas")
+                            // (y se puede deshacer: vuelve a estar en curso, y la ficha valorada, como estaba)
+                            val k = kind
+                            undoable(if (prev != null) "Ya lo tenías valorado: he juntado tu opinión y tus horas" else "${p.name} pasa a ${k.doneWord.lowercase()}") {
+                                setGames(k, gamesOf(k).filter { it.id != p.id } + listOfNotNull(prev))
+                                setPlays(k, playsOf(k).filter { it.id != p.id } + p)
+                                if ((screen as? Screen.Edit)?.game?.id == p.id) screen = Screen.Home
+                            }
                             tab = 1
                             screen = Screen.Edit(fin, false, editing = true)
                         },

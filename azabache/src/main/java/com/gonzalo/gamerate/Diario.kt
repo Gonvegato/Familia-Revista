@@ -150,7 +150,7 @@ fun diasDelDiario(f0: FuentesDiario, zona: ZoneId = ZoneId.systemDefault()): Lis
     }
     for ((k, gs, ps) in f.fichas) {
         for (g in gs) {
-            if (g.end > 0L) toque(g.end, k, g.id)?.apply { terminado = true; nota = g.general; opinion = g.review }
+            if (g.end > 0L) toque(g.end, k, g.id)?.apply { terminado = true; nota = if (Hermanas.sinValorar(g)) null else g.general; opinion = g.review }
             if (g.start > 0L && g.start != g.end) toque(g.start, k, g.id)?.apply { empezado = true }
         }
         for (p in ps) {

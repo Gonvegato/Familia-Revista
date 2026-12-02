@@ -249,6 +249,9 @@ fun StatsScreen(
         (g.filter { it.end > 0L }.map { yearOf(it.end) } + thisYear).distinct().sortedDescending()
     }
     var year by remember { mutableStateOf<Int?>(null) }
+    // (al cambiar de categoría, el año elegido se conserva si allí también hay algo de ese año; si no, vuelve a «Todo»: antes el filtro
+    // marcaba «Todo» y las cifras seguían siendo las del año que ya no estaba en la lista)
+    if (year != null && year !in years) year = null
     val st = remember(g, p, year) { compute(g, p, year) }
     val cmp = remember(games, partner) { if (partner == null) null else compare(games, partner.games) }
     // El objetivo cuenta todo lo que terminaste este año, lo hayas valorado o no (un libro leído en Marfil cuenta aunque no tenga nota)
@@ -368,7 +371,7 @@ fun StatsScreen(
             if (kind.isGame) {
                 Section("Horas jugadas") {
                     if (st.withMinutes == 0) {
-                        Text("Juega en el PC con Polaris o apunta las horas en cada juego para ver estos datos.", color = UiSoft)
+                        Text("Juega con Orion (cuenta las horas sola) o apunta las horas en cada juego para ver estos datos.", color = UiSoft)
                     } else {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             BigNumber("${st.minutes / 60}", "horas en total", Modifier.weight(1f))
@@ -382,7 +385,7 @@ fun StatsScreen(
             } else if (kind.isBook) {
                 Section("Páginas") {
                     if (st.withPages == 0) {
-                        Text("Pon las páginas de cada libro para ver estos datos (se rellenan solas al añadirlo si Open Library las tiene).", color = UiSoft)
+                        Text("Pon las páginas de cada libro para ver estos datos (Lyra las rellena sola al añadirlo si las encuentra).", color = UiSoft)
                     } else {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             BigNumber("${st.pages}", "páginas leídas", Modifier.weight(1f))

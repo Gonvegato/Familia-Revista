@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -142,8 +143,13 @@ fun Gauge(label: String, value: Int, color: Color, diameter: Dp, modifier: Modif
                 .pointerInput(Unit) {
                     detectTapGestures { o -> set(angleToValue(o.x, o.y, size.width.toFloat(), size.height.toFloat())) }
                 }
-                .pointerInput(Unit) {
-                    detectDragGestures { change, _ ->
+                // (las barras, de izquierda a derecha: solo el arrastre horizontal es suyo; el vertical es de la página. Antes, al
+                // desplazar el formulario con el dedo encima de un marcador, la página no se movía y la nota cambiaba)
+                .pointerInput(gaugeIsRadial) {
+                    if (gaugeIsRadial) detectDragGestures { change, _ ->
+                        change.consume()
+                        set(angleToValue(change.position.x, change.position.y, size.width.toFloat(), size.height.toFloat()))
+                    } else detectHorizontalDragGestures { change, _ ->
                         change.consume()
                         set(angleToValue(change.position.x, change.position.y, size.width.toFloat(), size.height.toFloat()))
                     }

@@ -89,7 +89,11 @@ fun LecturaCobaltoScreen(onBack: () -> Unit) {
     var obra by remember { mutableStateOf<String?>(null) }
     var abierto by remember { mutableStateOf<Hermanas.Capitulo?>(null) }
     val cap = abierto
-    Column(Modifier.fillMaxSize().background(Paper).verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding().padding(horizontal = 18.dp)) {
+    // Atrás de Android vuelve un paso (del capítulo a la obra, de la obra a la lista), no a la portada
+    androidx.activity.compose.BackHandler(enabled = abierto != null || obra != null) { if (abierto != null) abierto = null else obra = null }
+    // (cada vista con su desplazamiento: antes era el mismo, y un capítulo abierto desde abajo de la lista salía ya desplazado)
+    val scroll = androidx.compose.runtime.key(abierto?.let { "c:" + it.titulo + it.obra } ?: obra ?: "") { rememberScrollState() }
+    Column(Modifier.fillMaxSize().background(Paper).verticalScroll(scroll).statusBarsPadding().navigationBarsPadding().padding(horizontal = 18.dp)) {
         if (cap != null) {
             Row(Modifier.fillMaxWidth().padding(top = 6.dp)) { VolverRevista({ abierto = null }, "Escritos") }
             Spacer(Modifier.height(14.dp))

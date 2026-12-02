@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="sc_stats">Estadísticas</string>
-    <string name="sc_stats_long">Estadísticas de juegos</string>
+    <string name="sc_stats">Cifras</string>
+    <string name="sc_stats_long">Cifras de juegos</string>
 </resources>

@@ -546,17 +546,30 @@ fun EscribirDiario(
     var fecha by remember { mutableStateOf(false) }
     var buscando by remember { mutableStateOf(false) }
     var q by remember { mutableStateOf("") }
-    fun cerrar() {
+    // Lo último guardado (la entrada como llegó o como quedó al guardarse a medias) y el id de una nueva (el mismo en cada guardado)
+    var guardada by remember { mutableStateOf(nota) }
+    val idNueva = remember { System.currentTimeMillis() }
+    /** Guarda lo escrito si ha cambiado. Devuelve si hay algo escrito. */
+    fun guarda(): Boolean {
         val hay = texto.isNotBlank() || foto.isNotBlank()
-        val ahora = System.currentTimeMillis()
-        when {
-            hay -> {
-                val n = (nota ?: Nota(ahora, dia, "")).copy(dia = dia, texto = texto.trim(), sobre = sobre, foto = foto, comparte = comparte && pareja != null, updated = ahora)
-                if (n != nota?.copy(updated = ahora)) onGuardar(n)
-            }
-            nota != null -> onBorrar(nota)
+        if (hay) {
+            val ahora = System.currentTimeMillis()
+            val n = (guardada ?: Nota(idNueva, dia, "")).copy(dia = dia, texto = texto.trim(), sobre = sobre, foto = foto, comparte = comparte && pareja != null, updated = ahora)
+            if (n != guardada?.copy(updated = ahora)) { onGuardar(n); guardada = n }
         }
+        return hay
+    }
+    fun cerrar() {
+        if (!guarda()) guardada?.let(onBorrar)
         onCerrar()
+    }
+    // Si sales de la app con el editor abierto (a mirar algo en otra), lo escrito se guarda ya: antes solo se guardaba al cerrar el
+    // editor, y si Android cerraba la app por detrás se perdía la entrada entera
+    val vida = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(vida) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) guarda() }
+        vida.lifecycle.addObserver(obs)
+        onDispose { vida.lifecycle.removeObserver(obs) }
     }
     Dialog(::cerrar, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val foco = remember { FocusRequester() }
@@ -627,7 +640,7 @@ fun EscribirDiario(
                     MagChoice(listOf("Solo yo", "También $pareja"), if (comparte) 1 else 0) { comparte = it == 1 }
                 }
                 if (nota != null) Text("BORRAR ESTA ENTRADA", color = ColGeneral, fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp,
-                    modifier = Modifier.padding(top = 22.dp).clickable { onBorrar(nota); onCerrar() }.padding(vertical = 8.dp))
+                    modifier = Modifier.padding(top = 22.dp).clickable { onBorrar(guardada ?: nota); onCerrar() }.padding(vertical = 8.dp))
                 Spacer(Modifier.height(30.dp))
             }
         }

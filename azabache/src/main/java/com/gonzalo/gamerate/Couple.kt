@@ -663,7 +663,7 @@ fun CoupleSettings(store: Store, onPartner: (Partner?) -> Unit, onRestored: () -
                     err.isNotBlank() -> "La última subida falló: $err"
                     last > 0L -> "Guardado en tu cuenta el " +
                         DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(last)) +
-                        " · ${store.cloudCount} fichas. Se sube solo con cada cambio, y lo que cambies en otro dispositivo (o en Polaris) llega aquí en unos segundos."
+                        " · ${store.cloudCount} fichas. Se sube solo con cada cambio, y lo que cambies en otro dispositivo llega aquí en unos segundos."
                     else -> "Todavía no se ha subido nada."
                 },
                 color = if (err.isNotBlank()) ColGeneral else UiSoft, fontSize = 13.sp

@@ -69,7 +69,8 @@ class ShellEntry(val kind: Kind, val play: Play?, val game: Game?) {
     val hero: String get() = (play?.hero ?: game?.hero).orEmpty()
     val creator: String get() = (play?.creator ?: game?.creator).orEmpty()
     val minutes: Int get() = play?.minutes ?: game?.minutes ?: 0
-    val score: Int? get() = game?.general
+    /** La nota general; `null` si está en curso o terminado sin valorar (que nunca es un 0: Lyra y Orion dan por terminado sin nota). */
+    val score: Int? get() = game?.takeIf { !Hermanas.sinValorar(it) }?.general
     val activity: Long get() = play?.activity ?: game!!.activity
     val status: String get() = play?.let { kind.statuses[it.status.coerceIn(0, 2)] } ?: kind.doneWord.removeSuffix("s").let { if (kind.isGame) "Pasado" else it }
 }
@@ -354,7 +355,7 @@ internal fun BuscadorGeneral(m: ShellModel, q: String, onClose: () -> Unit) {
                         item(key = "citas") { RevSectionPad("En tus subrayados · ${resCitas.size}") }
                         items(resCitas.size) { i ->
                             val (e, n) = resCitas[i]
-                            Column(Modifier.fillMaxWidth().press(haptic = false) { onClose(); ReaderActivity.open(ctx, e.id, e.name, n.value) }.padding(vertical = 10.dp)) {
+                            Column(Modifier.fillMaxWidth().press(haptic = false) { onClose(); Hermanas.leerEnMarfil(ctx, e.id) }.padding(vertical = 10.dp)) {
                                 Text("«${n.text}»", fontFamily = Display, fontSize = 17.sp, lineHeight = 22.sp, color = Ink2, maxLines = 4, overflow = TextOverflow.Ellipsis)
                                 if (n.note.isNotBlank()) Text(n.note, color = Red2, fontStyle = FontStyle.Italic, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Text(listOf(e.name, n.label).filter { it.isNotBlank() }.joinToString(" · ").uppercase(), color = Grey2, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.padding(top = 3.dp))

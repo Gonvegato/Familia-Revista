@@ -273,12 +273,12 @@ fun MagDonde(kind: Kind, id: Long, name: String) {
     val dd = d
     when {
         cargando && dd == null -> Text("Buscando dónde verla…", color = Muted, fontStyle = FontStyle.Italic, fontFamily = Display, fontSize = 15.sp)
-        dd == null && key.isBlank() -> Text("Pon tu clave de TMDB en Ajustes\u00A0→ Servicios para ver en qué plataformas está.", color = Muted, fontStyle = FontStyle.Italic, fontFamily = Display, fontSize = 15.sp)
+        dd == null && key.isBlank() -> Text("Pon tu clave de TMDB en Ajustes\u00A0→ Claves para ver en qué plataformas está.", color = Muted, fontStyle = FontStyle.Italic, fontFamily = Display, fontSize = 15.sp)
         dd == null -> Text("No se ha podido mirar dónde verla (¿sin conexión?).", color = Muted, fontStyle = FontStyle.Italic, fontFamily = Display, fontSize = 15.sp)
         else -> Column(Modifier.fillMaxWidth().clickable(enabled = dd.link.isNotBlank()) { openUrl(ctx, dd.link) }) {
             if (dd.emision.isNotBlank()) Text("Se emite en ${dd.emision}", fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, modifier = Modifier.padding(bottom = 6.dp))
             if (dd.vacio) {
-                if (key.isBlank()) Text("Con tu clave de TMDB (Ajustes\u00A0→ Servicios), también en qué plataformas está.", color = Muted, fontSize = 13.sp)
+                if (key.isBlank()) Text("Con tu clave de TMDB (Ajustes\u00A0→ Claves), también en qué plataformas está.", color = Muted, fontSize = 13.sp)
                 else Text("Ahora mismo no está en ninguna plataforma en España.", color = Muted, fontStyle = FontStyle.Italic, fontFamily = Display, fontSize = 15.sp)
             }
             listOf("En suscripción" to dd.suscripcion, "Gratis" to dd.gratis, "Alquiler" to dd.alquiler, "Compra" to dd.compra).forEach { (t, l) ->
@@ -442,7 +442,7 @@ fun DesignHint(onData: () -> Unit, name: String = "", onDelete: (() -> Unit)? = 
     if (sure && onDelete != null) AlertDialog(
         onDismissRequest = { sure = false },
         title = { Text(if (name.isNotBlank()) "¿Eliminar «$name»?" else "¿Eliminar esta ficha?", fontFamily = Display) },
-        text = { Text("Se quita de tu colección con sus notas y apuntes, también en tus otros dispositivos. No se puede deshacer.") },
+        text = { Text("Se quita de tu colección con sus notas y apuntes, también en tus otros dispositivos y en la app donde lo tengas (Orion, Lyra o Sirius). Justo después puedes deshacerlo.") },
         confirmButton = { TextButton({ sure = false; onDelete() }) { Text("Eliminar", color = ColGeneral, fontWeight = FontWeight.Bold) } },
         dismissButton = { TextButton({ sure = false }) { Text("Cancelar") } },
         containerColor = Paper, shape = shp(4.dp)

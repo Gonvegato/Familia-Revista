@@ -199,7 +199,7 @@ class MainActivity : ComponentActivity() {
                         // Ajustes → Estilo: encima de todo
                         if (Skin.open) androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = Paper, contentColor = Charcoal) {
                           TextoAireado {
-                            StyleScreen(Mode.themeMode, { t -> store.themeMode = t; withReveal { Mode.themeMode = t } }, { l -> Mode.look = l; store.look = l }) { Skin.open = false }
+                            StyleScreen(Mode.themeMode, { t -> store.themeMode = t; withReveal { Mode.themeMode = t } }, { l -> Mode.look = l; store.look = l }) { Skin.open = false; AjustesNav.alCerrarApariencia = true }
                           }
                         }
                         if (Skin.open) FormOverlay()

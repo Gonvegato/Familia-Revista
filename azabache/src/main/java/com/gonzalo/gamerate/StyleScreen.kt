@@ -129,13 +129,15 @@ fun StyleScreen(themeMode: Int, onTheme: (Int) -> Unit, @Suppress("UNUSED_PARAME
                         Modifier.weight(1f).clickable { if (!on) withReveal { Skin.fondoId = f?.id ?: ""; Skin.fondoPropio = 0L; Skin.save(ctx) } },
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        val papel = f?.tones?.cPaper ?: Color(if (Mode.themeMode == 1) 0xFFF3EEE4 else 0xFF141210)
+                        // («Papel» es el de la familia según el modo que se ve de verdad, claro u oscuro: antes eran los colores de antes y, con «Como el
+                        // móvil», salía casi negra con la «Aa» negra)
+                        val papel = f?.tones?.cPaper ?: Color(jonsuFondo(Mode.dark))
                         Box(
                             Modifier.fillMaxWidth().aspectRatio(1f).background(papel).border(if (on) 3.dp else 1.dp, if (on) ColGeneral else Line),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("Aa", color = f?.tones?.cInk ?: Charcoal, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 22.sp)
-                            if (on) Text("✓", color = f?.tones?.cInk ?: Charcoal, fontWeight = FontWeight.Black, fontSize = 13.sp, modifier = Modifier.align(Alignment.TopEnd).padding(6.dp))
+                            Text("Aa", color = f?.tones?.cInk ?: Color(jonsuTinta(Mode.dark)), fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                            if (on) Text("✓", color = f?.tones?.cInk ?: Color(jonsuTinta(Mode.dark)), fontWeight = FontWeight.Black, fontSize = 13.sp, modifier = Modifier.align(Alignment.TopEnd).padding(6.dp))
                         }
                         // (dos líneas si hace falta: «Papel de verdad» no cabía y salía cortado)
                         Text((f?.name ?: "Papel").uppercase(), color = if (on) Charcoal else Muted, fontSize = 9.sp, fontWeight = FontWeight.Black,

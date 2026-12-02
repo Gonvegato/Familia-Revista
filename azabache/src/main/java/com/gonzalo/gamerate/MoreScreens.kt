@@ -109,7 +109,32 @@ fun ScoresFor(v: List<Int>, labels: List<String>, onSet: (Int, Int) -> Unit) {
         }
     }
     Spacer(Modifier.height(8.dp))
-    Text("Arrastra el dedo por los anillos o escribe el número.", color = UiSoft, fontSize = 14.sp)
+    Text("Arrastra el dedo por los marcadores o escribe el número.", color = UiSoft, fontSize = 14.sp)
+}
+
+/**
+ * Salir de un formulario con cosas sin guardar (Atrás de Android, el gesto de atrás o «← Volver»): antes se pregunta. Devuelve la función
+ * de salir que usan los «Volver» de la pantalla. Sin cambios, sale sin más.
+ */
+@Composable
+fun salirPreguntando(hayCambios: Boolean, onGuardar: () -> Unit, onSalir: () -> Unit): () -> Unit {
+    var preguntar by remember { mutableStateOf(false) }
+    val cambios by rememberUpdatedState(hayCambios)
+    val salir by rememberUpdatedState(onSalir)
+    androidx.activity.compose.BackHandler(enabled = hayCambios && !preguntar) { preguntar = true }
+    if (preguntar) AlertDialog(
+        onDismissRequest = { preguntar = false },
+        title = { Text("¿Guardar los cambios?") },
+        text = { Text("Has cambiado cosas y aún no las has guardado.") },
+        confirmButton = { TextButton({ preguntar = false; onGuardar() }) { Text("Guardar") } },
+        dismissButton = {
+            Row {
+                TextButton({ preguntar = false; salir() }) { Text("Descartar", color = UiSoft) }
+                TextButton({ preguntar = false }) { Text("Seguir") }
+            }
+        }
+    )
+    return remember { { if (cambios) preguntar = true else salir() } }
 }
 
 /** Formas de exportar una ficha. */
@@ -131,6 +156,8 @@ fun EditScreen(
     onBack: () -> Unit
 ) {
     var g by remember { mutableStateOf(g0) }
+    // (lo guardado: la ficha como llegó, o con las horas habituales que se guardan solas)
+    var guardado by remember { mutableStateOf(g0) }
     var viewP by remember { mutableStateOf(false) }
     // Juegos ya valorados: se abren en modo lectura; abajo del todo, «Editar».
     var reading by remember { mutableStateOf(!isNew && !editing) }
@@ -143,7 +170,7 @@ fun EditScreen(
             ttbMsg = try {
                 val r = findTtb(g.name)
                 val ng = g.copy(ttbMain = r.main, ttbExtra = r.extra, ttbFull = r.full, ttbSrc = r.src)
-                g = ng
+                g = ng; guardado = ng
                 onQuiet(ng)
                 ""
             } catch (e: Exception) { "Horas habituales: ${e.message}" }
@@ -153,6 +180,9 @@ fun EditScreen(
     val scope = rememberCoroutineScope()
     val partnerName = partner?.name ?: ""
     var recommend by remember { mutableStateOf(false) }
+    // Salir con la nota, la opinión o los datos cambiados y sin guardar: se pregunta (antes se perdían sin avisar)
+    @Suppress("NAME_SHADOWING")
+    val onBack = salirPreguntando(!reading && g != guardado, { onSave(g.copy(name = g.name.trim().ifBlank { g0.name })) }, onBack)
     LaunchedEffect(viewP) { Mode.pageP = viewP }
     DisposableEffect(Unit) { onDispose { Mode.pageP = false } }
     Crossfade(viewP && partner != null, animationSpec = tween(450), label = "pareja") { pv ->
@@ -378,6 +408,9 @@ fun NoteScreen(
                 last?.story ?: 50, last?.music ?: 50, last?.gameplay ?: 50, "", play.chapter)
         )
     }
+    val inicial = remember { e }
+    @Suppress("NAME_SHADOWING")
+    val onBack = salirPreguntando(e != inicial, { onSave(e) }, onBack)
     Column(Modifier.fillMaxSize().imePadding().wrapContentWidth().widthIn(max = 760.dp).statusBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
         if (Skin.revista) TopBar(if (entry != null) "Apunte" else "Nuevo apunte", onBack, play.name) else {
             BackButton(onBack)

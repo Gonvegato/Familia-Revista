@@ -124,6 +124,8 @@ fun irAAjustes(i: Int, ir: (Screen) -> Unit) {
 object AjustesNav {
     var ir by androidx.compose.runtime.mutableStateOf<Screen?>(null)
     var pestana by androidx.compose.runtime.mutableIntStateOf(2)
+    /** Se ha cerrado Apariencia con «← POLARIS» o Atrás: si debajo quedaba otra pestaña de Ajustes, se va a la portada. */
+    var alCerrarApariencia by androidx.compose.runtime.mutableStateOf(false)
 }
 
 /**

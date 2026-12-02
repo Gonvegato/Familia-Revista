@@ -144,6 +144,9 @@ fun NumeroEspecial(name: String, kinds: List<Kind>, entries: (Kind) -> List<Shel
         everything.filter { e -> e.game?.end?.let { it > 0L && LocalDate.ofEpochDay(it).year == year } == true }
             .sortedByDescending { it.game!!.general }
     }
+    // Lo valorado de eso (lo que Lyra u Orion dieron por terminado sin nota cuenta como terminado, pero no entra en las notas:
+    // antes salía con un 0 en «Lo mejor del año», bajaba la media y podía ser «La decepción»)
+    val valorados = remember(done) { done.filter { it.score != null } }
     val quotes = remember(everything, year) {
         citas(ctx, everything.filter { it.kind.isBook }).filter { c -> c.note.created > 0 &&
             java.time.Instant.ofEpochMilli(c.note.created).atZone(java.time.ZoneId.systemDefault()).year == year }
@@ -202,7 +205,8 @@ fun NumeroEspecial(name: String, kinds: List<Kind>, entries: (Kind) -> List<Shel
                 }
 
                 // La portada del año: lo mejor valorado
-                val top = done.first()
+                val top = valorados.firstOrNull()
+                if (top != null) {
                 Spacer(Modifier.height(26.dp))
                 EsSection("La portada del año")
                 FitTitle(top.name, 52.sp, 54.sp, letterSpacing = (-1.5).sp, modifier = Modifier.fillMaxWidth().clickable { onOpen(top) })
@@ -217,11 +221,13 @@ fun NumeroEspecial(name: String, kinds: List<Kind>, entries: (Kind) -> List<Shel
                     Text("«${r.trim().take(280)}${if (r.trim().length > 280) "…" else ""}»", fontFamily = Display, fontStyle = FontStyle.Italic, fontSize = 18.sp, lineHeight = 26.sp, modifier = Modifier.padding(top = 6.dp))
                 }
 
+                }
+
                 // Lo mejor del año
-                if (done.size > 1) {
+                if (valorados.size > 1) {
                     Spacer(Modifier.height(26.dp))
                     EsSection("Lo mejor del año")
-                    done.drop(1).take(10).forEachIndexed { i, e ->
+                    valorados.drop(1).take(10).forEachIndexed { i, e ->
                         Row(Modifier.fillMaxWidth().clickable { onOpen(e) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text("%02d".format(i + 2), color = ColGeneral, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 26.sp, modifier = Modifier.width(50.dp))
                             if (Skin.listCovers) { ListCover(e.cover, e.name, 44.dp, 62.dp); Spacer(Modifier.width(12.dp)) }
@@ -250,9 +256,9 @@ fun NumeroEspecial(name: String, kinds: List<Kind>, entries: (Kind) -> List<Shel
 
                 // La media de cada cosa
                 val avgs = kinds.mapNotNull { k ->
-                    done.filter { it.kind.id == k.id }.takeIf { it.isNotEmpty() }?.let { l -> k to l.map { it.game!!.general }.average() }
+                    valorados.filter { it.kind.id == k.id }.takeIf { it.isNotEmpty() }?.let { l -> k to l.map { it.game!!.general }.average() }
                 }
-                if (avgs.size > 1 || (avgs.size == 1 && done.size >= 3)) {
+                if (avgs.size > 1 || (avgs.size == 1 && valorados.size >= 3)) {
                     Spacer(Modifier.height(26.dp))
                     EsSection("Tu nota media")
                     avgs.forEach { (k, a) ->
@@ -264,8 +270,8 @@ fun NumeroEspecial(name: String, kinds: List<Kind>, entries: (Kind) -> List<Shel
                 }
 
                 // La decepción: solo si hay de qué hablar
-                val worst = done.last()
-                if (done.size >= 4 && worst.score != null && worst.score!! < 60) {
+                val worst = valorados.lastOrNull()
+                if (valorados.size >= 4 && worst != null && worst.score!! < 60) {
                     Spacer(Modifier.height(26.dp))
                     EsSection("La decepción")
                     Row(Modifier.fillMaxWidth().clickable { onOpen(worst) }, verticalAlignment = Alignment.CenterVertically) {
