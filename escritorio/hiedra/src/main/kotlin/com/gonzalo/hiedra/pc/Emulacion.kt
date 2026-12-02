@@ -296,6 +296,8 @@ object Emulacion {
     /** Dónde está un emulador en este ordenador: en el sistema antes que en Flatpak. */
     fun instalado(e: Emulador): Instalado? {
         instaladoPruebas?.let { return it(e) }
+        // (las pruebas de lo de Windows, también en un Mac: antes que la rama del Mac, que salía sin mirar)
+        if (carpetasWindowsPruebas != null) return enWindows(e)
         if (Sitio.sistema == Sitio.Sistema.MAC) {
             val dirs = listOf(File("/Applications"), File(casa, "Applications"))
             for (a in e.apps) for (d in dirs) {
@@ -305,7 +307,7 @@ object Emulacion {
             }
             return null
         }
-        if (Sitio.sistema == Sitio.Sistema.WINDOWS || carpetasWindowsPruebas != null) return enWindows(e)
+        if (Sitio.sistema == Sitio.Sistema.WINDOWS) return enWindows(e)
         e.binarios.firstNotNullOfOrNull { Programas.donde(it) }?.let { return Instalado.Binario(it.path) }
         if (e.flatpak in Programas.flatpaks()) return Instalado.Flatpak(e.flatpak)
         return null
