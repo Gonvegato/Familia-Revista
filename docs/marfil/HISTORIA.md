@@ -5,6 +5,14 @@ La app de leer del móvil. Hermana de [Jonsu](https://github.com/Gonvegato/azaba
 (`com.gonzalo.marfil`), así que conviven en el mismo móvil. Aquí se **añaden y se leen** los libros (EPUB, PDF y cómics); Jonsu los
 refleja para valorarlos, y los escritos de Thot se leen aquí.
 
+## 0.25.1 (Lyra) — cambiar de capítulo sin parpadeo
+
+- Al pasar de un capítulo a otro ya no hay un instante de pantalla vacía (en negro con un tema oscuro). El lector quitaba la página del
+  capítulo que dejabas ANTES de tener lista la del nuevo, y mientras este se cargaba y se repartía en páginas solo se veía el fondo. Se
+  notaba sobre todo en los PDF adaptados como texto, cuyos capítulos son documentos grandes. Ahora la página de antes se queda a la vista
+  hasta que la nueva está maquetada, y se cambian de golpe. Vale para EPUB y PDF adaptado, pasando página o deslizando.
+  (Prueba: `herramientas/marfil/lector-prueba/capitulos.js`, fotograma a fotograma y con el procesador frenado.)
+
 ## 0.25.0 (Lyra) — subrayar arrastrando, y «Voy por aquí» que no caduca
 
 - **Subrayar arrastrando.** Mantén pulsada una palabra y, sin soltar, lleva el dedo hasta la última: el tramo se va marcando y al soltar

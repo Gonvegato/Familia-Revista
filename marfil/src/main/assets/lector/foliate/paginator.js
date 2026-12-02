@@ -511,6 +511,7 @@ export class Paginator extends HTMLElement {
             grid-column: 2 / 5;
             grid-row: 2;
             overflow: hidden;
+            position: relative; /* (Lyra: la página que se está preparando se coloca dentro de él, sin ocupar sitio) */
         }
         :host([flow="scrolled"]) #container {
             grid-column: 1 / -1;
@@ -667,17 +668,38 @@ export class Paginator extends HTMLElement {
                     `break-${x}: ${y ?? ''}column`))
         })
     }
+    // (Lyra) Al cambiar de capítulo, la página de antes NO se quita hasta que la nueva está cargada y maquetada. Antes se quitaba aquí
+    // mismo y, mientras el capítulo nuevo se cargaba y se repartía en columnas (un instante en un EPUB; bastante más en un PDF adaptado
+    // como texto, cuyos capítulos son documentos grandes), se veía el fondo vacío: un parpadeo en negro o en el color del papel.
+    // La nueva se prepara encima, invisible y sin ocupar sitio, y se cambia una por otra de golpe ([#cambiaVista]).
+    #saliente = null
     #createView() {
-        if (this.#view) {
-            this.#view.destroy()
-            this.#container.removeChild(this.#view.element)
+        if (this.#saliente) {
+            // (otra carga que no llegó a acabar: se descarta; la que se ve sigue siendo la saliente)
+            this.#view?.destroy()
+            this.#view?.element.remove()
+        } else if (this.#view) {
+            this.#saliente = this.#view
+            // (mientras tanto es solo una imagen: los toques no le llegan, como cuando ahí no había nada)
+            this.#saliente.element.style.pointerEvents = 'none'
         }
         this.#view = new View({
             container: this,
             onExpand: () => this.#scrollToAnchor(this.#anchor),
         })
+        if (this.#saliente) Object.assign(this.#view.element.style, { position: 'absolute', left: '0', top: '0', visibility: 'hidden' })
         this.#container.append(this.#view.element)
         return this.#view
+    }
+    /** La página nueva ya está lista: fuera la de antes y la nueva a su sitio, en el mismo instante (sin ningún fotograma vacío). */
+    #cambiaVista() {
+        const vieja = this.#saliente
+        this.#saliente = null
+        if (vieja) {
+            vieja.destroy()
+            vieja.element.remove()
+        }
+        if (this.#view) Object.assign(this.#view.element.style, { position: 'relative', left: '', top: '', visibility: '' })
     }
     #beforeRender({ vertical, rtl, background }) {
         this.#vertical = vertical
@@ -1011,6 +1033,8 @@ export class Paginator extends HTMLElement {
             }
             const beforeRender = this.#beforeRender.bind(this)
             await view.load(src, afterLoad, beforeRender)
+            // (la página de antes se quita ahora, con la nueva ya maquetada; lo que sigue —ir a su sitio— no deja pintar nada en medio)
+            if (view === this.#view) this.#cambiaVista()
             this.dispatchEvent(new CustomEvent('create-overlayer', {
                 detail: {
                     doc: view.document, index,
@@ -1148,6 +1172,8 @@ export class Paginator extends HTMLElement {
     }
     destroy() {
         this.#observer.unobserve(this)
+        this.#saliente?.destroy()
+        this.#saliente = null
         this.#view.destroy()
         this.#view = null
         this.sections[this.#index]?.unload?.()

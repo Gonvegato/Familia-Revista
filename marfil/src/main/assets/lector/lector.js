@@ -618,8 +618,17 @@ function drawStatus(detail) {
     $('#e-der').textContent = right
 }
 
+/**
+ * Los capítulos que ya no están en pantalla, fuera de las listas. Al cargar uno nuevo el anterior sigue vivo (se queda a la vista hasta
+ * que el nuevo está listo, para que no haya un parpadeo en blanco) y se quita justo después: por eso se mira también al recolocarse.
+ */
+function sueltaDocsIdos() {
+    if (window.__docs?.some(d => !d.doc?.defaultView)) window.__docs = window.__docs.filter(d => d.doc?.defaultView)
+    for (const [i, d] of [...docs]) if (!d.defaultView) { rangeCache.delete(d); docs.delete(i) }
+}
 function onRelocate({ detail }) {
     last = detail
+    sueltaDocsIdos()
     track(detail)
     pasoVuelta()
     pasoBusqueda()
