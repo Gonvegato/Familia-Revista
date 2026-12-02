@@ -109,6 +109,32 @@ class SincroTest {
         assertEquals(0, viejo.pendientes)
     }
 
+    @Test fun unCambioViejoSinSubirNoGanaPorJuntarseConUnoNuevo() {
+        val movil = Emulador.dispositivo("gonzalo")
+        val tableta = Emulador.dispositivo("gonzalo")
+        // Sin red, hace ocho horas: favorito en el móvil
+        movil.reloj.desfase = -8 * 3_600_000L
+        movil.coleccion("libros").pon("l1", "fav" to true)
+        // Hace seis horas, en la tableta, se quita (y sube)
+        tableta.reloj.desfase = -6 * 3_600_000L
+        tableta.coleccion("libros").pon("l1", "fav" to false)
+        assertTrue(tableta.sincroniza().ok)
+        // Ahora, aún sin red, el móvil avanza la lectura de ese libro (otro campo de la misma cosa) y luego sube todo
+        movil.reloj.desfase = 0L
+        movil.coleccion("libros").pon("l1", "fr" to 0.5)
+        assertEquals("no se juntan: son de horas distintas y de campos distintos", 2, movil.pendientes)
+        val inf = movil.sincroniza()
+        assertTrue(inf.toString(), inf.ok)
+        assertTrue(tableta.sincroniza().ok)
+        assertFalse("gana quitar el favorito, que fue después", tableta.coleccion("libros").nodo("l1")!!.si("fav"))
+        assertEquals(0.5, tableta.coleccion("libros").nodo("l1")!!.campos["fr"].toString().toDouble(), 1e-9)
+        // Y lo de siempre se sigue juntando: los mismos campos una y otra vez (leer página a página) son un solo cambio
+        movil.coleccion("libros").pon("l2", "fr" to 0.1); movil.reloj.desfase = 60_000L
+        movil.coleccion("libros").pon("l2", "fr" to 0.2); movil.reloj.desfase = 120_000L
+        movil.coleccion("libros").pon("l2", "fr" to 0.3)
+        assertEquals(1, movil.pendientes)
+    }
+
     @Test fun lasReglasNoDejanEscribirSinHoraOConUnaVieja() {
         val a = Emulador.dispositivo("gonzalo")
         a.coleccion("libros").pon("l1", "estado" to "en_curso")

@@ -65,14 +65,21 @@ class Familia(
         synchronized(cerrojoCola) { disco.escribeTexto(COLA, Json.escribe(cola.map { it.aMapa() })) }
     }
 
+    /** Hasta cuánto después se junta un cambio con el anterior de la misma cosa aunque toque otros campos (ver [encola]). */
+    private val JUNTAR_MS = 5_000L
+
     /** Lo que se está enviando ahora mismo (no se le puede juntar nada). */
     @Volatile private var enVuelo: Set<Long> = emptySet()
 
     internal fun encola(p: Pendiente) {
         synchronized(cerrojoCola) {
             val ultimo = cola.lastOrNull()
-            // Cambios seguidos de la misma cosa (leer página a página, escribir…) se juntan en uno mientras no se haya enviado
-            if (p is Pendiente.Campos && ultimo is Pendiente.Campos && ultimo.coleccion == p.coleccion && ultimo.ref == p.ref && ultimo.id !in enVuelo && p.m >= ultimo.m) {
+            // Cambios seguidos de la misma cosa (leer página a página, escribir…) se juntan en uno mientras no se haya enviado. Pero solo
+            // si el nuevo trae todos los campos del anterior (lo sustituye entero) o son del mismo momento: al juntarlos, todos los campos
+            // pasan a llevar la hora del nuevo, y un campo cambiado hace horas (un favorito puesto sin red por la mañana) subía con hora
+            // de ahora y ganaba a un cambio posterior hecho en otro dispositivo.
+            if (p is Pendiente.Campos && ultimo is Pendiente.Campos && ultimo.coleccion == p.coleccion && ultimo.ref == p.ref && ultimo.id !in enVuelo && p.m >= ultimo.m &&
+                (p.m - ultimo.m <= JUNTAR_MS || p.campos.keys.containsAll(ultimo.campos.keys))) {
                 cola[cola.size - 1] = Pendiente.Campos(p.coleccion, p.ref, ultimo.campos + p.campos, p.m, ultimo.id)
             } else {
                 cola += when (p) {
