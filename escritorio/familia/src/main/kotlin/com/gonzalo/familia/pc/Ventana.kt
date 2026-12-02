@@ -75,8 +75,9 @@ private fun ventanaDeLaFamilia(
         guardaVentana(app, max, sitio, tam)
         runCatching { alCerrar() }
         LaFamilia.alCerrar()
-        val programa = runCatching { Actualizador.ponLaPreparada(app) }.getOrNull()
-        if (reiniciar) {
+        val programa = runCatching { Actualizador.ponLaPreparada(app, reabrir = reiniciar) }.getOrNull()
+        // (en Windows la versión nueva se instala cuando esta ya ha terminado, y es ese guion el que la vuelve a abrir)
+        if (reiniciar && !Actualizador.reabreSola) {
             // (la copia nueva no debe encontrar el cerrojo de esta, que ya se va: si no, creería que hay otra abierta y no se abriría)
             Instancia.suelta()
             Actualizador.abreOtraVez(programa ?: Actualizador.instalada()?.let { lanzadorDe(app, it) } ?: return exitApplication())
@@ -138,7 +139,7 @@ private fun ventanaDeLaFamilia(
             Instancia.alFrente = { pedido ->
                 java.awt.EventQueue.invokeLater {
                     if (window.extendedState and java.awt.Frame.ICONIFIED != 0) window.extendedState = window.extendedState and java.awt.Frame.ICONIFIED.inv()
-                    window.isVisible = true; window.toFront(); window.requestFocus()
+                    window.isVisible = true; alFrenteDeVerdad(window)
                     runCatching { alPedirOtraVez(MauPc.miraSiLlega(pedido)) }
                 }
             }
@@ -192,9 +193,23 @@ object VentanaFamilia {
     var barraDeTinta by mutableStateOf<androidx.compose.ui.graphics.Color?>(null)
 }
 
+/**
+ * Trae la ventana delante y le da el foco. En Windows `toFront()` solo hace parpadear el botón de la barra de tareas si la app no es
+ * la que tiene el foco: ponerla un instante «siempre encima» sí la sube (y, con ella delante, el mando y el teclado le llegan).
+ */
+fun alFrenteDeVerdad(window: java.awt.Window) {
+    if (Sitio.sistema == Sitio.Sistema.WINDOWS) runCatching {
+        val antes = window.isAlwaysOnTop
+        window.isAlwaysOnTop = true; window.toFront(); window.requestFocus(); window.isAlwaysOnTop = antes
+    } else { window.toFront(); window.requestFocus() }
+}
+
 /** El programa de una app instalada: `<App>/bin/<App>` en Linux; el `<App>.app` en el Mac. */
-private fun lanzadorDe(app: String, sitio: File): File =
-    if (Sitio.sistema == Sitio.Sistema.MAC) sitio else File(sitio, "bin/" + NombresApp.de(app))
+private fun lanzadorDe(app: String, sitio: File): File = when (Sitio.sistema) {
+    Sitio.Sistema.MAC -> sitio
+    Sitio.Sistema.WINDOWS -> File(sitio, NombresApp.de(app) + ".exe")
+    else -> File(sitio, "bin/" + NombresApp.de(app))
+}
 
 /** Abajo, fina: hay una versión nueva ya bajada; se pone sola al cerrar, o ahora mismo reiniciando. */
 @Composable
@@ -307,7 +322,7 @@ fun AjustesVersion(app: String, nombre: String) {
         Antetitulo("Versión")
         Spacer(Modifier.height(8.dp))
         MagFact(nombre, Actualizador.version)
-        MagFact("Sistema", if (Sitio.sistema == Sitio.Sistema.MAC) "macOS" else "Linux")
+        MagFact("Sistema", Sitio.nombreSistema)
         Actualizador.instalada()?.let { MagFact("Instalada en", it.absolutePath) }
         Spacer(Modifier.height(12.dp))
         val lista = Actualizador.preparada

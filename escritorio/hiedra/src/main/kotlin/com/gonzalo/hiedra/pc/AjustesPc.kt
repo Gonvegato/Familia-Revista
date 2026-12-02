@@ -130,6 +130,13 @@ fun AjustesSalaMando(alSala: () -> Unit) {
         BotonAcento("▶  Entrar en la sala", alto = 48.dp) { alSala() }
         Spacer(Modifier.height(12.dp))
         Fila("Abrir Orion ya en la sala", "Al encender el PC de jugar, directamente la sala (o abriéndola con «--sala», lo que va en el inicio de sesión)") { Interruptor(AjustesSala.alAbrir) { AjustesSala.ponAlAbrir(it) } }
+        // Que el PC de jugar arranque ya en Orion: en Windows y en Linux se pone y se quita desde aquí (antes, solo con la terminal)
+        if (AlIniciarSesion.disponible) {
+            var alIniciar by remember { mutableStateOf(AlIniciarSesion.activo) }
+            Fila("Abrir Orion al iniciar sesión", "Al encender el ordenador y entrar con tu usuario, Orion se abre sola en la sala, a pantalla completa") {
+                Interruptor(alIniciar) { quiero -> AlIniciarSesion.pon(quiero); alIniciar = AlIniciarSesion.activo }
+            }
+        }
         Fila("Sala oscura", "Los colores de tu Orion, en su versión de noche (mejor para la tele). Si no, como la app") { Interruptor(AjustesSala.oscura) { AjustesSala.ponOscura(it) } }
         Fila("Al jugar, Orion se aparta", "Se minimiza para que el juego quede delante, y vuelve sola al cerrarlo") { Interruptor(AjustesSala.apartar) { AjustesSala.ponApartar(it) } }
         Spacer(Modifier.height(18.dp)); Filete(2.dp); Spacer(Modifier.height(10.dp))

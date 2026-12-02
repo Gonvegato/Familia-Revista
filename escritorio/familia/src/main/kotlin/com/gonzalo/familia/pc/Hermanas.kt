@@ -90,6 +90,11 @@ object HermanasPc {
         return NombresApp.ambos(app).firstNotNullOfOrNull { A ->
             if (sistema == Sitio.Sistema.MAC) {
                 listOfNotNull(aqui?.parentFile?.let { File(it, "$A.app") }, File("/Applications/$A.app"), File(casa, "Applications/$A.app")).firstOrNull { it.isDirectory }
+            } else if (sistema == Sitio.Sistema.WINDOWS) {
+                // Windows: `<App>\\<App>.exe`, al lado de esta, en la carpeta de programas de tu usuario (donde las pone su instalador) o en Archivos de programa
+                val local = File(System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() } ?: File(File(casa, "AppData"), "Local").path)
+                val sitios = listOfNotNull(aqui?.parentFile, local, File(local, "Programs")) + listOfNotNull(System.getenv("ProgramFiles"), System.getenv("ProgramFiles(x86)")).map { File(it) }
+                sitios.map { File(File(it, A), "$A.exe") }.firstOrNull { it.isFile }
             } else {
                 val datos = System.getenv("XDG_DATA_HOME")?.takeIf { it.isNotBlank() }?.let { File(it) } ?: File(casa, ".local/share")
                 listOfNotNull(aqui?.parentFile?.let { File(it, "$A/bin/$A") }, File(datos, "familia-apps/$A/bin/$A"), File("/opt/$app/bin/$A")).firstOrNull { it.isFile && it.canExecute() }

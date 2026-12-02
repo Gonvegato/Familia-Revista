@@ -249,10 +249,46 @@ object Emulacion {
     fun carpetasNucleos(i: Instalado): List<File> = when (i) {
         is Instalado.Flatpak -> listOf(File(casa, ".var/app/org.libretro.RetroArch/config/retroarch/cores"))
         is Instalado.AppMac -> listOf(File(casa, "Library/Application Support/RetroArch/cores"))
-        is Instalado.Binario -> listOf(File(System.getenv("XDG_CONFIG_HOME")?.takeIf { it.isNotBlank() } ?: File(casa, ".config").path, "retroarch/cores"),
+        // (en Windows RetroArch lleva sus núcleos al lado: `<su carpeta>\\cores`)
+        is Instalado.Binario -> if (Sitio.sistema == Sitio.Sistema.WINDOWS) listOf(File(File(i.ruta).parentFile, "cores"), File(Windows.itinerante, "RetroArch/cores")) else listOf(File(System.getenv("XDG_CONFIG_HOME")?.takeIf { it.isNotBlank() } ?: File(casa, ".config").path, "retroarch/cores"),
             File("/usr/lib/libretro"), File("/usr/lib64/libretro"), File("/usr/lib/x86_64-linux-gnu/libretro"), File("/usr/local/lib/libretro"))
     }
-    private fun extNucleo() = if (Sitio.sistema == Sitio.Sistema.MAC) "dylib" else "so"
+    private fun extNucleo() = when (Sitio.sistema) { Sitio.Sistema.MAC -> "dylib"; Sitio.Sistema.WINDOWS -> "dll"; else -> "so" }
+
+    /** Windows: cómo se llama el programa de cada emulador (allí no van en el PATH: se descomprimen o se instalan en su carpeta). */
+    val EXES_WINDOWS: Map<String, List<String>> = mapOf(
+        "dolphin" to listOf("Dolphin.exe"), "pcsx2" to listOf("pcsx2-qt.exe", "pcsx2.exe"),
+        "duckstation" to listOf("duckstation-qt-x64-ReleaseLTCG.exe", "duckstation-qt.exe", "duckstation.exe"),
+        "ppsspp" to listOf("PPSSPPWindows64.exe", "PPSSPPWindows.exe"), "rpcs3" to listOf("rpcs3.exe"), "ryujinx" to listOf("Ryujinx.exe"),
+        "cemu" to listOf("Cemu.exe"), "melonds" to listOf("melonDS.exe"), "mgba" to listOf("mGBA.exe"), "flycast" to listOf("flycast.exe"),
+        "retroarch" to listOf("retroarch.exe"),
+    )
+
+    /**
+     * Windows: las carpetas donde se suele poner un emulador. Su instalador lo deja en Archivos de programa o en los programas de tu
+     * usuario; los que se descomprimen, donde tú digas: se mira en `C:\\`, tu carpeta, Documentos y Descargas, y en una carpeta
+     * «Emuladores» o «Emulation» de cualquiera de ellas (y RetroArch, además, donde lo deja su instalador y el de Steam).
+     */
+    fun carpetasWindows(e: Emulador, steam: List<File> = emptyList()): List<File> {
+        val nombres = (listOf(e.nombre, e.id) + e.apps).distinct()
+        val bases = Windows.programas + listOf(Windows.local, File(Windows.local, "Programs"), Windows.itinerante, File(System.getenv("SystemDrive")?.takeIf { it.isNotBlank() }?.let { "$it\\" } ?: "C:\\"),
+            casa, File(casa, "Documents"), File(casa, "Downloads"), File(casa, "scoop/apps"))
+        val conEmus = bases + bases.flatMap { b -> listOf("Emuladores", "Emulation", "Emulators", "Emulacion").map { File(b, it) } }
+        val extra = if (e.id == "retroarch") listOf(File("C:\\RetroArch-Win64"), File("C:\\RetroArch")) + steam.map { File(it, "steamapps/common/RetroArch") } else emptyList()
+        return (extra + conEmus.flatMap { b -> nombres.flatMap { n -> listOf(File(b, n), File(b, "$n/current")) } }).distinct()
+    }
+
+    /** (En las pruebas: las carpetas donde se busca en Windows.) */
+    @Volatile var carpetasWindowsPruebas: ((Emulador) -> List<File>)? = null
+
+    private fun enWindows(e: Emulador): Instalado? {
+        val exes = EXES_WINDOWS[e.id].orEmpty()
+        // (en el PATH primero: quien lo tenga puesto ahí con scoop, winget o a mano)
+        (exes + e.binarios).firstNotNullOfOrNull { Programas.donde(it) }?.let { return Instalado.Binario(it.path) }
+        val carpetas = carpetasWindowsPruebas?.invoke(e) ?: carpetasWindows(e, runCatching { Steam.raices().flatMap { Steam.bibliotecas(it) } }.getOrDefault(emptyList()))
+        for (c in carpetas) for (x in exes) { val f = File(c, x); if (f.isFile) return Instalado.Binario(f.path) }
+        return null
+    }
 
     /** (En las pruebas: dónde «está» cada programa.) */
     @Volatile var instaladoPruebas: ((Emulador) -> Instalado?)? = null
@@ -269,6 +305,7 @@ object Emulacion {
             }
             return null
         }
+        if (Sitio.sistema == Sitio.Sistema.WINDOWS || carpetasWindowsPruebas != null) return enWindows(e)
         e.binarios.firstNotNullOfOrNull { Programas.donde(it) }?.let { return Instalado.Binario(it.path) }
         if (e.flatpak in Programas.flatpaks()) return Instalado.Flatpak(e.flatpak)
         return null

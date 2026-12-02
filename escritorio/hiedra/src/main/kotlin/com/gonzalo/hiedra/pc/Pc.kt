@@ -101,7 +101,8 @@ object Pc {
     fun todos(escanear: Boolean = false): List<JuegoPc> {
         Programas.flatpaks(otraVez = true)
         val steam = runCatching { Steam.juegos() }.getOrDefault(emptyList())
-        val heroic = runCatching { Heroic.juegos() }.getOrDefault(emptyList())
+        // (en Windows, además de Heroic, lo del lanzador de Epic y lo de GOG: con las mismas claves que les da Heroic, así que no se repiten)
+        val heroic = runCatching { Heroic.juegos() }.getOrDefault(emptyList()) + runCatching { Epic.juegos() }.getOrDefault(emptyList()) + runCatching { Gog.juegos() }.getOrDefault(emptyList())
         val lutris = runCatching { Lutris.juegos(conSteam = steam.isNotEmpty()) }.getOrDefault(emptyList())
         val roms = runCatching { if (escanear) Emulacion.escaneaTodo() else Emulacion.romsGuardadas() }.getOrDefault(emptyList()).map(::deRom).distinctBy { it.clave }
         return (steam + heroic + lutris + roms + programas()).distinctBy { it.clave }
@@ -202,6 +203,18 @@ object Pc {
                 return "Abriendo ${j.nombre} en Steam"
             }
             Fuente.HEROIC, Fuente.LUTRIS -> {
+                // GOG en Windows: se abre su programa directamente (no lleva protección), y así se sabe cuándo se cierra
+                j.extra["exe"]?.takeIf { it.isNotBlank() && File(it).isFile }?.let { exe ->
+                    val proc = runCatching { Programas.abre(listOf(exe), j.extra["dir"]?.let(::File) ?: File(exe).parentFile) }.getOrElse { return "No se ha podido abrir ${j.nombre}: ${it.message}" }
+                    espera(proc, empieza(Partida(j.clave, j.nombre, juegoId, System.currentTimeMillis(), portada, cuenta = true).also { it.proceso = true }))
+                    return "A jugar: ${j.nombre}"
+                }
+                // Epic en Windows: con su lanzador (por su dirección); el tiempo, mientras se vea el juego abierto
+                j.extra["url"]?.takeIf { it.isNotBlank() }?.let { url ->
+                    runCatching { Programas.abre(Windows.abreUrl(url)) }.getOrElse { return "No he podido abrir ${j.etiqueta}." }
+                    val p = empieza(Partida(j.clave, j.nombre, juegoId, System.currentTimeMillis(), portada, cuenta = j.carpeta.isNotBlank()).also { it.carpeta = j.carpeta })
+                    return if (p.cuenta) "Abriendo ${j.nombre} con ${j.etiqueta}" else "Abriendo ${j.nombre} con ${j.etiqueta} (sin su carpeta no puedo contar el tiempo)"
+                }
                 val orden = if (j.fuente == Fuente.HEROIC) Heroic.orden(j.extra["runner"].orEmpty(), j.extra["app"].orEmpty()) else Lutris.orden(j.extra["id"].orEmpty(), j.extra["flatpak"] == "1")
                 runCatching { Programas.abre(orden) }.getOrElse { return "No he podido abrir ${j.fuente.nombre}." }
                 val p = empieza(Partida(j.clave, j.nombre, juegoId, System.currentTimeMillis(), portada, cuenta = j.carpeta.isNotBlank()).also { it.carpeta = j.carpeta })
@@ -221,11 +234,14 @@ object Pc {
                 val f = File(j.ruta)
                 if (!f.exists()) return "No encuentro ${f.path} en este ordenador."
                 val orden = when {
+                    // Windows: un acceso directo (.lnk) o un guion se abren con la consola, esperando a que termine lo que abren
+                    Sitio.sistema == Sitio.Sistema.WINDOWS && (f.name.endsWith(".lnk", true) || f.name.endsWith(".url", true)) -> listOf("cmd.exe", "/c", "start", "\"\"", "/wait", f.absolutePath)
+                    Sitio.sistema == Sitio.Sistema.WINDOWS && (f.name.endsWith(".bat", true) || f.name.endsWith(".cmd", true)) -> listOf("cmd.exe", "/c", f.absolutePath)
                     Sitio.sistema == Sitio.Sistema.MAC && f.name.endsWith(".app") -> listOf("open", "-W", f.absolutePath)
                     f.name.endsWith(".sh") -> listOf("bash", f.absolutePath)
                     else -> listOf(f.absolutePath)
                 }
-                if (!f.canExecute() && !f.name.endsWith(".sh") && !f.isDirectory) runCatching { f.setExecutable(true) }
+                if (Sitio.sistema != Sitio.Sistema.WINDOWS && !f.canExecute() && !f.name.endsWith(".sh") && !f.isDirectory) runCatching { f.setExecutable(true) }
                 val proc = runCatching { Programas.abre(orden, f.parentFile) }.getOrElse { return "No se ha podido abrir: ${it.message}" }
                 espera(proc, empieza(Partida(j.clave, j.nombre, juegoId, System.currentTimeMillis(), portada, cuenta = true).also { it.proceso = true }))
                 return "A jugar: ${j.nombre}"
@@ -250,7 +266,7 @@ object Pc {
         vigilando = true
         Thread({
             while (vigilando) {
-                runCatching { mira(System.currentTimeMillis(), Procesos.lineas()) }
+                runCatching { mira(System.currentTimeMillis(), Procesos.lineas(), Steam.enMarchaWindows()) }
                 val rapido = partidas.any { !it.proceso }
                 try { Thread.sleep(if (rapido) 3_000 else 10_000) } catch (_: InterruptedException) { break }
             }
@@ -258,10 +274,11 @@ object Pc {
     }
 
     /** Una mirada a los procesos (aparte, para las pruebas). */
-    fun mira(ahora: Long, lineas: List<String>) {
+    fun mira(ahora: Long, lineas: List<String>, steamWindows: Set<String> = emptySet()) {
         val hueco = ultimaMirada > 0 && ahora - ultimaMirada > HUECO
         ultimaMirada = ahora
-        val steam = Steam.enMarcha(lineas)
+        // (en Linux, por la línea de órdenes con la que Steam abre el juego; en Windows, por lo que Steam apunta en el registro)
+        val steam = Steam.enMarcha(lineas) + steamWindows
         for (p in partidas.toList()) {
             if (p.proceso) continue
             val visto = if (p.appSteam.isNotBlank()) p.appSteam in steam else Procesos.hayDe(p.carpeta, lineas)

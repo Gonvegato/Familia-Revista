@@ -67,6 +67,7 @@ object NativaTorrent {
         val (recurso, nombre) = when {
             os.contains("mac") && (arq == "aarch64" || arq == "arm64") -> "lib/arm64/libtorrent4j.dylib" to "libtorrent4j.dylib"
             os.contains("linux") && (arq == "amd64" || arq == "x86_64") -> "lib/x86_64/libtorrent4j.so" to "libtorrent4j.so"
+            os.contains("windows") && (arq == "amd64" || arq == "x86_64") -> "lib/x86_64/libtorrent4j.dll" to "libtorrent4j.dll"
             else -> return false
         }
         return runCatching {

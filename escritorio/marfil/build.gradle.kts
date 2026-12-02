@@ -30,7 +30,7 @@ compose.desktop {
         mainClass = "com.gonzalo.marfil.pc.MainKt"
         jvmArgs += listOf("-Dfamilia.version=$version")
         nativeDistributions {
-            targetFormats(TargetFormat.Dmg, TargetFormat.Deb)
+            targetFormats(TargetFormat.Dmg, TargetFormat.Deb, TargetFormat.Msi)
             packageName = "Lyra"
             packageVersion = version
             description = "Tus libros, en la cuenta de la familia"
@@ -38,6 +38,10 @@ compose.desktop {
             modules("java.net.http", "jdk.crypto.ec", "java.xml")
             linux { packageName = "marfil"; menuGroup = "Office"; shortcut = true; iconFile.set(project.file("icono/marfil.png")) }
             macOS { bundleID = "com.gonzalo.marfil"; iconFile.set(project.file("icono/marfil.icns")) }
+            // Windows: un instalador .msi de tu usuario (no pide permiso de administrador, y por eso puede actualizarse sola), con su acceso
+            // en el menú Inicio (grupo «Familia») y en el escritorio. upgradeUuid no se cambia NUNCA: es lo que hace que cada versión nueva
+            // sustituya a la anterior en vez de instalarse al lado.
+            windows { iconFile.set(project.file("icono/marfil.ico")); menuGroup = "Familia"; menu = true; shortcut = true; perUserInstall = true; dirChooser = false; upgradeUuid = "6790FBAE-174F-595B-A0A6-38F95D9422C8" }
         }
     }
 }

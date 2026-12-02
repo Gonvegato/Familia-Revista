@@ -831,8 +831,19 @@ private fun Tecla(t: String, id: String, ancho: androidx.compose.ui.unit.Dp = 10
     }
 }
 
-/** Suspender y apagar el ordenador (en Linux con systemd, que en tu sesión no pide contraseña; en el Mac, como lo hace el menú Apple). */
+/** Suspender y apagar el ordenador (en Linux con systemd, que en tu sesión no pide contraseña; en el Mac, como lo hace el menú Apple; en Windows, con sus órdenes de siempre). */
 object Energia {
-    fun suspende() = runCatching { Programas.abre(if (Sitio.sistema == Sitio.Sistema.MAC) listOf("pmset", "sleepnow") else listOf("systemctl", "suspend")) }
-    fun apaga() = runCatching { Programas.abre(if (Sitio.sistema == Sitio.Sistema.MAC) listOf("osascript", "-e", "tell application \"System Events\" to shut down") else listOf("systemctl", "poweroff")) }
+    fun ordenSuspender(s: Sitio.Sistema = Sitio.sistema): List<String> = when (s) {
+        Sitio.Sistema.MAC -> listOf("pmset", "sleepnow")
+        // (Windows: suspende; si el equipo tiene la hibernación activada, Windows hiberna en su lugar)
+        Sitio.Sistema.WINDOWS -> listOf("rundll32.exe", "powrprof.dll,SetSuspendState", "0,1,0")
+        else -> listOf("systemctl", "suspend")
+    }
+    fun ordenApagar(s: Sitio.Sistema = Sitio.sistema): List<String> = when (s) {
+        Sitio.Sistema.MAC -> listOf("osascript", "-e", "tell application \"System Events\" to shut down")
+        Sitio.Sistema.WINDOWS -> listOf("shutdown.exe", "/s", "/t", "0")
+        else -> listOf("systemctl", "poweroff")
+    }
+    fun suspende() = runCatching { Programas.abre(ordenSuspender()) }
+    fun apaga() = runCatching { Programas.abre(ordenApagar()) }
 }

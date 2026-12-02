@@ -9,6 +9,9 @@ plugins {
 val libtorrent4j = "2.1.0-39"
 val android = rootProject.file("torrent/src")
 val mac = System.getProperty("os.name").lowercase().contains("mac")
+val windows = System.getProperty("os.name").lowercase().contains("windows")
+// (el .jar de la biblioteca nativa de este sistema: `libtorrent4j-linux`, `-macos` o `-windows`)
+val sistemaNativa = if (mac) "macos" else if (windows) "windows" else "linux"
 
 java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
@@ -46,15 +49,15 @@ dependencies {
     api("org.libtorrent4j:libtorrent4j:$libtorrent4j")
     // La biblioteca nativa del sistema en que se empaqueta (como las de los mandos): Linux (x86-64; el .jar trae también la de ARM)
     // o el Mac con Apple Silicon. La app la saca a su carpeta al arrancar ([NativaTorrent])
-    runtimeOnly("org.libtorrent4j:libtorrent4j-${if (mac) "macos" else "linux"}:$libtorrent4j")
+    runtimeOnly("org.libtorrent4j:libtorrent4j-$sistemaNativa:$libtorrent4j")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     testImplementation("junit:junit:4.13.2")
 }
 
 // Para las pruebas, la biblioteca nativa sacada de su .jar a la carpeta de la compilación (la app la saca a la suya al arrancar)
-val nativa = if (mac) "libtorrent4j.dylib" else "libtorrent4j.so"
+val nativa = if (mac) "libtorrent4j.dylib" else if (windows) "libtorrent4j.dll" else "libtorrent4j.so"
 val nativasPruebas: Configuration by configurations.creating { isTransitive = false }
-dependencies { nativasPruebas("org.libtorrent4j:libtorrent4j-${if (mac) "macos" else "linux"}:$libtorrent4j") }
+dependencies { nativasPruebas("org.libtorrent4j:libtorrent4j-$sistemaNativa:$libtorrent4j") }
 val sacaNativa = tasks.register<Copy>("nativaPruebas") {
     from(nativasPruebas.elements.map { e -> e.map { zipTree(it) } }) { include(if (mac) "lib/arm64/$nativa" else "lib/x86_64/$nativa"); eachFile { path = name } }
     includeEmptyDirs = false

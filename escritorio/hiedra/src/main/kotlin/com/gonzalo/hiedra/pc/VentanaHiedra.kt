@@ -26,7 +26,7 @@ object VentanaHiedra {
     fun pantallaCompleta(si: Boolean) = enPantalla {
         val w = ventana
         VentanaFamilia.pantallaCompleta = si
-        if (si && w != null) luego(200) { w.toFront(); w.requestFocus() }
+        if (si && w != null) luego(200) { com.gonzalo.familia.pc.alFrenteDeVerdad(w) }
     }
 
     /** Al abrir un juego desde la sala: Hiedra se aparta (se minimiza) para que el juego quede delante. */
@@ -44,7 +44,8 @@ object VentanaHiedra {
         if (!apartada) return@enPantalla
         w.extendedState = w.extendedState and Frame.ICONIFIED.inv()
         w.isVisible = true
-        fun delante() { w.toFront(); w.requestFocus(); apartada = false }
+        // (en Windows `toFront()` a secas no le da el foco, y sin el foco el mando no manda: ver [alFrenteDeVerdad])
+        fun delante() { com.gonzalo.familia.pc.alFrenteDeVerdad(w); apartada = false }
         luego(300) {
             when {
                 // (si al minimizarla dejó de estar a pantalla completa —según el sistema—, se vuelve a poner)

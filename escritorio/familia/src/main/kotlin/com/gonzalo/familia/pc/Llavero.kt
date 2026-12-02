@@ -12,6 +12,8 @@ import java.util.concurrent.TimeUnit
  *
  *  - Mac: el Llavero (Keychain), con la orden `security` del sistema. Los elementos son de servicio «Familia».
  *  - Linux: el Secret Service (GNOME Keyring, KWallet…), con `secret-tool` (paquete `libsecret-tools`).
+ *  - Windows: un archivo de la carpeta común cifrado con la protección de datos de Windows (DPAPI) para tu usuario: solo se puede
+ *    abrir con tu sesión de Windows en este equipo.
  *  - Si no hay ninguno: un archivo que solo puede leer tu usuario (como `~/.ssh`), en la carpeta común de la familia.
  */
 interface Llavero {
@@ -30,6 +32,7 @@ interface Llavero {
             val candidato: Llavero? = when (Sitio.sistema) {
                 Sitio.Sistema.MAC -> LlaveroMac().takeIf { it.funciona() }
                 Sitio.Sistema.LINUX -> LlaveroLinux().takeIf { it.funciona() }
+                Sitio.Sistema.WINDOWS -> LlaveroWindows(File(Sitio.comun, "llavero.dpapi")).takeIf { it.funciona() }
                 else -> null
             }
             candidato ?: LlaveroArchivo(File(Sitio.comun, "llavero.json"))
@@ -93,6 +96,76 @@ class LlaveroLinux(private val servicio: String = Llavero.SERVICIO.lowercase()) 
     override fun borra(nombre: String) { orden(listOf("secret-tool", "clear", "servicio", servicio, "nombre", nombre)) }
 }
 
+/**
+ * El de Windows: un archivo cifrado con DPAPI (la protección de datos de Windows) para tu usuario. Todo lo guardado va en un solo
+ * archivo: un mapa nombre → valor, en JSON, cifrado entero. Windows lo cifra con una clave atada a tu sesión: otro usuario del equipo, o
+ * alguien que copie el archivo a otro ordenador, no puede abrirlo.
+ *
+ * DPAPI se usa a través de PowerShell (viene con Windows): lo que se cifra o descifra va por la entrada estándar, en Base64, nunca en la
+ * línea de órdenes. Arrancar PowerShell tarda medio segundo, así que lo descifrado se recuerda mientras el archivo no cambie (una app
+ * hermana puede escribirlo: se mira su fecha y su tamaño).
+ *
+ * [cifra] y [descifra] se pueden cambiar en las pruebas (fuera de Windows no hay DPAPI).
+ */
+class LlaveroWindows(
+    private val archivo: File,
+    private val cifra: (ByteArray) -> ByteArray? = { dpapi(it, proteger = true) },
+    private val descifra: (ByteArray) -> ByteArray? = { dpapi(it, proteger = false) },
+) : Llavero {
+    override val nombre = "la protección de datos de Windows (para tu usuario)"
+    private val cerrojo = Any()
+    private var visto: Triple<Long, Long, Map<String, String>>? = null   // (fecha, tamaño, lo descifrado)
+
+    fun funciona(): Boolean = runCatching {
+        val prueba = "ok-" + System.nanoTime()
+        val c = cifra(prueba.toByteArray(Charsets.UTF_8)) ?: return false
+        descifra(c)?.toString(Charsets.UTF_8) == prueba
+    }.getOrDefault(false)
+
+    private fun todo(): Map<String, String> = synchronized(cerrojo) {
+        if (!archivo.isFile) return emptyMap()
+        val fecha = archivo.lastModified(); val tam = archivo.length()
+        visto?.let { if (it.first == fecha && it.second == tam) return it.third }
+        val claro = runCatching { descifra(Base64.getDecoder().decode(archivo.readText().trim())) }.getOrNull() ?: return emptyMap()
+        val m = (com.gonzalo.familia.nucleo.Json.lee(claro.toString(Charsets.UTF_8)) as? Map<*, *>)?.entries?.associate { it.key.toString() to it.value.toString() } ?: emptyMap()
+        visto = Triple(fecha, tam, m)
+        m
+    }
+
+    private fun escribe(m: Map<String, String>): Boolean = synchronized(cerrojo) {
+        val cifrado = cifra(com.gonzalo.familia.nucleo.Json.escribe(m).toByteArray(Charsets.UTF_8)) ?: return false
+        archivo.parentFile?.mkdirs()
+        val tmp = File(archivo.parentFile, "${archivo.name}.${ProcessHandle.current().pid()}.${System.nanoTime()}.tmp")
+        try {
+            tmp.writeText(Base64.getEncoder().encodeToString(cifrado))
+            if (!Sitio.sustituye(tmp, archivo)) return false
+        } finally { tmp.delete() }
+        visto = Triple(archivo.lastModified(), archivo.length(), m)
+        true
+    }
+
+    override fun lee(nombre: String): String? = todo()[nombre]
+    override fun guarda(nombre: String, valor: String): Boolean = synchronized(cerrojo) { escribe(todo() + (nombre to valor)) }
+    override fun borra(nombre: String) { synchronized(cerrojo) { val m = todo(); if (nombre in m) escribe(m - nombre) } }
+
+    companion object {
+        private const val GUION = "\$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.Security; " +
+            "\$e=[Console]::In.ReadToEnd().Trim(); \$b=[Convert]::FromBase64String(\$e); " +
+            "\$r=[Security.Cryptography.ProtectedData]::%s(\$b,\$null,[Security.Cryptography.DataProtectionScope]::CurrentUser); " +
+            "[Console]::Out.Write([Convert]::ToBase64String(\$r))"
+
+        /** Cifra o descifra con DPAPI para el usuario de la sesión. null si no se puede (no es Windows, PowerShell bloqueado…). */
+        fun dpapi(datos: ByteArray, proteger: Boolean): ByteArray? {
+            val (c, s) = orden(
+                listOf("powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", GUION.format(if (proteger) "Protect" else "Unprotect")),
+                Base64.getEncoder().encodeToString(datos), espera = 30
+            )
+            if (c != 0 || s.isBlank()) return null
+            return runCatching { Base64.getDecoder().decode(s.trim()) }.getOrNull()
+        }
+    }
+}
+
 /** El de repuesto: un archivo que solo puede leer tu usuario (permisos 600). */
 class LlaveroArchivo(private val archivo: File) : Llavero {
     override val nombre = "un archivo privado de tu usuario (no hay llavero del sistema)"
@@ -110,7 +183,7 @@ class LlaveroArchivo(private val archivo: File) : Llavero {
             tmp.writeText("")
             runCatching { Files.setPosixFilePermissions(tmp.toPath(), setOf(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE)) }
             tmp.writeText(com.gonzalo.familia.nucleo.Json.escribe(m))
-            if (!tmp.renameTo(archivo)) { archivo.delete(); tmp.renameTo(archivo) }
+            Sitio.sustituye(tmp, archivo)
         } finally { tmp.delete() }
     }
 

@@ -23,6 +23,9 @@ object Steam {
         raicesPruebas?.let { l -> return l.map { Raiz(it, false) } }
         val l = when (Sitio.sistema) {
             Sitio.Sistema.MAC -> listOf(File(casa, "Library/Application Support/Steam"))
+            // Windows: Steam apunta su carpeta en el registro (se puede haber instalado en cualquier disco); si no, las de siempre
+            Sitio.Sistema.WINDOWS -> (listOfNotNull(Registro.valor("HKCU\\Software\\Valve\\Steam", "SteamPath"), Registro.valor("HKLM\\SOFTWARE\\WOW6432Node\\Valve\\Steam", "InstallPath")).map { File(it.replace('/', File.separatorChar)) } +
+                Windows.programas.map { File(it, "Steam") })
             else -> listOf(File(casa, ".local/share/Steam"), File(casa, ".steam/root"), File(casa, ".steam/steam"), File(casa, ".steam/debian-installation"),
                 File(casa, ".var/app/$FLATPAK/.local/share/Steam"), File(casa, ".var/app/$FLATPAK/data/Steam"))
         }
@@ -80,6 +83,8 @@ object Steam {
     fun orden(appid: String, flatpak: Boolean, enPath: (String) -> Boolean = Programas::enPath): List<String> {
         val url = "steam://rungameid/$appid"
         return when {
+            // Windows: con el steam.exe de su carpeta (o, si no se encuentra, con quien atienda «steam://»)
+            Sitio.sistema == Sitio.Sistema.WINDOWS -> raices().map { File(it.dir, "steam.exe") }.firstOrNull { it.isFile }?.let { listOf(it.absolutePath, url) } ?: Windows.abreUrl(url)
             Sitio.sistema == Sitio.Sistema.MAC -> listOf("open", url)
             flatpak && enPath("flatpak") -> listOf("flatpak", "run", FLATPAK, url)
             enPath("steam") -> listOf("steam", url)
@@ -94,4 +99,11 @@ object Steam {
      */
     fun enMarcha(lineas: List<String>): Set<String> = lineas.filter { it.contains("SteamLaunch") }
         .mapNotNull { Regex("(?:^|[\\u0000 ])AppId=(\\d+)(?:[\\u0000 ]|$)").find(it)?.groupValues?.get(1) }.toSet()
+
+    /** En Windows, el juego que Steam tiene abierto lo apunta él mismo en el registro (`RunningAppID`; 0 si no hay ninguno). */
+    fun enMarchaWindows(): Set<String> {
+        if (Sitio.sistema != Sitio.Sistema.WINDOWS && Registro.salidaPruebas == null) return emptySet()
+        val id = Registro.numero(Registro.valor("HKCU\\Software\\Valve\\Steam", "RunningAppID")) ?: return emptySet()
+        return if (id > 0) setOf(id.toString()) else emptySet()
+    }
 }

@@ -17,6 +17,9 @@ import java.util.concurrent.TimeUnit
  *    app que ya abriste, así que no vuelve a pedir «Abrir igualmente») y se desmonta.
  *  - En Linux con el .tar.gz (CachyOS, Arch y cualquier otro), se descomprime y su `instalar.sh` la pone en su sitio (y al día el menú).
  *  - Con el .deb (instalada en /opt, del sistema) no se puede sola: se baja a Descargas y se abre el instalador, como antes.
+ *  - En Windows (`<App>-<versión>-windows.msi`), un programa no puede sustituirse mientras está abierto: al cerrar se deja en marcha un
+ *    guion que espera a que la app termine, pasa el instalador en silencio (es de tu usuario: no pide permiso de administrador) y, si
+ *    se pidió «Reiniciar ahora», la vuelve a abrir.
  */
 object Actualizador {
     class Nueva(
@@ -48,21 +51,29 @@ object Actualizador {
      * Dónde está instalada esta app (la carpeta `<App>/` con bin/ y lib/ en Linux; el `<App>.app` en el Mac), a partir de la carpeta de
      * recursos que pone el empaquetado: `<App>/lib/app/resources` o `<App>.app/Contents/app/resources`. null en desarrollo.
      */
-    fun instalada(recursos: String? = System.getProperty("compose.application.resources.dir")): File? =
-        recursos?.takeIf { it.isNotBlank() }?.let { File(it).absoluteFile.parentFile?.parentFile?.parentFile }
+    fun instalada(recursos: String? = System.getProperty("compose.application.resources.dir"), sistema: Sitio.Sistema = Sitio.sistema): File? =
+        recursos?.takeIf { it.isNotBlank() }?.let { File(it).absoluteFile }?.let { r ->
+            // (en Windows los recursos están en `<App>\app\resources`: un nivel menos que en Linux y en el Mac)
+            if (sistema == Sitio.Sistema.WINDOWS) r.parentFile?.parentFile else r.parentFile?.parentFile?.parentFile
+        }
+
+    /** Instalada para todo el equipo (en Archivos de programa): ahí el instalador pide permiso de administrador y no se puede sola. */
+    fun deTodoElEquipo(sitio: File? = instalada(), sistema: Sitio.Sistema = Sitio.sistema): Boolean =
+        sistema == Sitio.Sistema.WINDOWS && sitio != null && listOfNotNull(System.getenv("ProgramFiles"), System.getenv("ProgramFiles(x86)"), System.getenv("ProgramW6432"))
+            .any { sitio.path.startsWith(it, ignoreCase = true) }
 
     /** Instalada con el .deb (en /opt, del sistema): esa la actualiza su instalador. */
     fun conDeb(sitio: File? = instalada(), sistema: Sitio.Sistema = Sitio.sistema): Boolean =
-        sistema != Sitio.Sistema.MAC && sitio?.path?.startsWith("/opt/") == true
+        sistema == Sitio.Sistema.LINUX && sitio?.path?.startsWith("/opt/") == true
 
     /** ¿Puede ponerse sola la versión nueva? Si está instalada en una carpeta tuya (no la del .deb) y se puede escribir en ella. */
     fun sePoneSola(sitio: File? = instalada()): Boolean =
-        sitio != null && sitio.isDirectory && !conDeb(sitio) && sitio.canWrite() && sitio.parentFile?.canWrite() == true
+        sitio != null && sitio.isDirectory && !conDeb(sitio) && !deTodoElEquipo(sitio) && sitio.canWrite() && sitio.parentFile?.canWrite() == true
 
     /** Lo que vale para este sistema: `<App>-<versión>-mac.dmg`; en Linux el `.tar.gz` (o el `.deb` si se instaló con él). */
     fun patron(app: String, sistema: Sitio.Sistema = Sitio.sistema, deb: Boolean = conDeb(sistema = sistema)): Regex {
         val nombre = NombresApp.ambos(app).joinToString("|") { Regex.escape(it) }
-        val fin = when { sistema == Sitio.Sistema.MAC -> "mac\\.dmg"; deb -> "linux\\.deb"; else -> "linux\\.tar\\.gz" }
+        val fin = when { sistema == Sitio.Sistema.MAC -> "mac\\.dmg"; sistema == Sitio.Sistema.WINDOWS -> "windows\\.msi"; deb -> "linux\\.deb"; else -> "linux\\.tar\\.gz" }
         return Regex("^(?:$nombre)-(\\d+(?:\\.\\d+)*)-$fin$")
     }
 
@@ -152,7 +163,7 @@ object Actualizador {
             compruebaIntegridad(n, tmp, dir, kdrive, gdrive)
             if (!tmp.renameTo(archivo)) { tmp.copyTo(archivo, overwrite = true); tmp.delete() }
         }
-        val carpeta = if (Sitio.sistema == Sitio.Sistema.MAC) null else descomprime(archivo, File(dir, "v${n.version}"))
+        val carpeta = if (Sitio.sistema != Sitio.Sistema.LINUX) null else descomprime(archivo, File(dir, "v${n.version}"))
         return Preparada(n.version, archivo, carpeta).also { preparada = it; estado = "La ${n.version} está lista: se pone sola al cerrar." }
     }
 
@@ -169,15 +180,62 @@ object Actualizador {
      * Pone la versión preparada encima de la de ahora. Al cerrar la app (o antes de reiniciar). Bloquea unos segundos. Devuelve el
      * programa de la versión nueva (para volver a abrirla) o null si no había nada o no se pudo (lo de ahora sigue intacto).
      */
-    fun ponLaPreparada(app: String, sitio: File? = instalada()): File? {
+    fun ponLaPreparada(app: String, sitio: File? = instalada(), reabrir: Boolean = false): File? {
         val p = preparada ?: return null
         val donde = sitio ?: return null
+        reabreSola = false
+        if (Sitio.sistema == Sitio.Sistema.WINDOWS) return runCatching {
+            // (aquí no se borra la carpeta de la actualización: el instalador la usa cuando esta app ya ha terminado; el guion lo recoge)
+            val programa = ponWindows(p.archivo, app, donde, reabrir)
+            preparada = null; reabreSola = reabrir
+            programa
+        }.getOrElse { estado = "No se ha podido poner la ${p.version}: ${it.message}"; null }
         return runCatching {
             val programa = if (Sitio.sistema == Sitio.Sistema.MAC) ponMac(p.archivo, donde) else ponLinux(p.carpeta ?: descomprime(p.archivo, File(carpetaDe(app), "v${p.version}")), app, donde, entornoDeInstalar)
             preparada = null
             carpetaDe(app).deleteRecursively()
             programa
         }.getOrElse { estado = "No se ha podido poner la ${p.version}: ${it.message}"; null }
+    }
+
+    /** En Windows, tras [ponLaPreparada] con «reabrir»: la app la vuelve a abrir el guion al acabar de instalar (quien cierra no debe abrirla). */
+    @Volatile var reabreSola = false
+        private set
+
+    /**
+     * El guion que pone la versión nueva en Windows cuando esta app ya ha terminado. Recibe: el instalador (%1), el programa (%2), el
+     * proceso al que esperar (%3) y «abrir» (%4) si hay que volver a abrirla. Espera a que el proceso acabe (como mucho dos minutos), pasa
+     * el instalador en silencio, abre la app si se pidió y borra el instalador y a sí mismo. Las rutas van como argumentos y no escritas
+     * dentro: así valen con tildes y espacios (un guion .cmd se lee con la página de códigos de la consola, no en Unicode).
+     */
+    const val GUION_WINDOWS = "@echo off\r\n" +
+        "setlocal\r\n" +
+        "set /a vueltas=0\r\n" +
+        ":espera\r\n" +
+        "tasklist /FI \"PID eq %~3\" /NH 2>NUL | find \"%~3\" >NUL\r\n" +
+        "if errorlevel 1 goto pon\r\n" +
+        "set /a vueltas+=1\r\n" +
+        "if %vueltas% GEQ 120 goto pon\r\n" +
+        "ping -n 2 127.0.0.1 >NUL\r\n" +
+        "goto espera\r\n" +
+        ":pon\r\n" +
+        "msiexec /i \"%~1\" /qn /norestart\r\n" +
+        "if /i \"%~4\"==\"abrir\" start \"\" \"%~2\"\r\n" +
+        "del /q \"%~1\" >NUL 2>&1\r\n" +
+        "(goto) 2>NUL & del /q \"%~f0\"\r\n"
+
+    /** La orden que deja en marcha el guion (suelto y sin ventana: sigue vivo cuando esta app termina). */
+    fun ordenWindows(guion: File, msi: File, programa: File, pid: Long, reabrir: Boolean): List<String> =
+        listOf("cmd.exe", "/c", "start", "\"\"", "/min", "cmd.exe", "/c", guion.absolutePath, msi.absolutePath, programa.absolutePath, pid.toString(), if (reabrir) "abrir" else "no")
+
+    /** Windows: deja en marcha el guion que instalará [msi] al cerrarse esta app. Devuelve el programa (`<App>\<App>.exe`). */
+    fun ponWindows(msi: File, app: String, donde: File, reabrir: Boolean, lanza: (List<String>) -> Unit = { ProcessBuilder(it).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start() }): File {
+        require(msi.isFile) { "no encuentro el instalador bajado" }
+        val programa = File(donde, NombresApp.de(app) + ".exe")
+        val guion = File(msi.parentFile, "poner.cmd")
+        guion.writeText(GUION_WINDOWS, Charsets.US_ASCII)
+        lanza(ordenWindows(guion, msi, programa, ProcessHandle.current().pid(), reabrir))
+        return programa
     }
 
     /** Linux: el `instalar.sh` de la versión nueva la pone en [donde] (y pone al día la entrada del menú). */
@@ -238,7 +296,12 @@ object Actualizador {
     /** Vuelve a abrir la app (la versión que haya ya puesta) un momento después de cerrarse esta. */
     fun abreOtraVez(programa: File) {
         runCatching {
-            val orden = if (Sitio.sistema == Sitio.Sistema.MAC) listOf("open", "-n", programa.absolutePath) else listOf(programa.absolutePath)
+            val orden = when (Sitio.sistema) {
+                Sitio.Sistema.MAC -> listOf("open", "-n", programa.absolutePath)
+                // (con `start`, suelta de esta: si no, en Windows la copia nueva moriría con la consola de la que cuelga)
+                Sitio.Sistema.WINDOWS -> listOf("cmd.exe", "/c", "start", "\"\"", programa.absolutePath)
+                else -> listOf(programa.absolutePath)
+            }
             ProcessBuilder(orden).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
         }
     }

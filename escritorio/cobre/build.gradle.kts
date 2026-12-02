@@ -18,7 +18,7 @@ kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarg
 // empaqueta (Linux x86-64 en Linux; Apple Silicon en el Mac)
 val lwjgl = "3.4.3"
 val mac = System.getProperty("os.name").lowercase().contains("mac")
-val nativas = if (mac) "natives-macos-arm64" else "natives-linux"
+val nativas = if (mac) "natives-macos-arm64" else if (System.getProperty("os.name").lowercase().contains("windows")) "natives-windows" else "natives-linux"
 
 dependencies {
     implementation(project(":escritorio:familia"))
@@ -40,7 +40,7 @@ compose.desktop {
         // (en la app empaquetada del Mac la huella SHA-1 de la biblioteca nativa no coincide con la del jar; LWJGL solo lo avisa y sigue: se calla el aviso)
         jvmArgs += listOf("-Dfamilia.version=$version", "-Dorg.lwjgl.util.NoHashChecks=true")
         nativeDistributions {
-            targetFormats(TargetFormat.Dmg, TargetFormat.Deb)
+            targetFormats(TargetFormat.Dmg, TargetFormat.Deb, TargetFormat.Msi)
             packageName = "Pulsar"
             packageVersion = version
             description = "La tele de la familia (IPTV): tus listas, tus canales y su guía"
@@ -49,6 +49,10 @@ compose.desktop {
             modules("java.net.http", "jdk.crypto.ec", "jdk.unsupported")
             linux { packageName = "cobre"; menuGroup = "AudioVideo"; shortcut = true; iconFile.set(project.file("icono/cobre.png")) }
             macOS { bundleID = "com.gonzalo.cobre"; iconFile.set(project.file("icono/cobre.icns")) }
+            // Windows: un instalador .msi de tu usuario (no pide permiso de administrador, y por eso puede actualizarse sola), con su acceso
+            // en el menú Inicio (grupo «Familia») y en el escritorio. upgradeUuid no se cambia NUNCA: es lo que hace que cada versión nueva
+            // sustituya a la anterior en vez de instalarse al lado.
+            windows { iconFile.set(project.file("icono/cobre.ico")); menuGroup = "Familia"; menu = true; shortcut = true; perUserInstall = true; dirChooser = false; upgradeUuid = "E1C1EA78-8228-5F51-B839-D25EEC1A2E3A" }
         }
     }
 }

@@ -28,6 +28,7 @@ object Heroic {
 
     fun raices(): List<File> = (raicesPruebas ?: when (Sitio.sistema) {
         Sitio.Sistema.MAC -> listOf(File(casa, "Library/Application Support/heroic"))
+        Sitio.Sistema.WINDOWS -> listOf(File(Windows.itinerante, "heroic"))
         else -> listOf(File(xdgConfig(), "heroic"), File(casa, ".var/app/com.heroicgameslauncher.hgl/config/heroic"))
     }).filter { it.isDirectory }
 
@@ -92,5 +93,5 @@ object Heroic {
     fun url(runner: String, app: String) = "heroic://launch?appName=${URLEncoder.encode(app, "UTF-8").replace("+", "%20")}&runner=$runner"
 
     fun orden(runner: String, app: String): List<String> =
-        if (Sitio.sistema == Sitio.Sistema.MAC) listOf("open", url(runner, app)) else listOf("xdg-open", url(runner, app))
+        when (Sitio.sistema) { Sitio.Sistema.MAC -> listOf("open", url(runner, app)); Sitio.Sistema.WINDOWS -> Windows.abreUrl(url(runner, app)); else -> listOf("xdg-open", url(runner, app)) }
 }

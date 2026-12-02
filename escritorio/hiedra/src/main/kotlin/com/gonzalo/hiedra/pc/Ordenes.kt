@@ -15,14 +15,20 @@ object Programas {
 
     private fun dirsPath(): List<File> {
         val p = System.getenv("PATH").orEmpty().split(File.pathSeparatorChar).filter { it.isNotBlank() }
-        val extra = if (Sitio.sistema == Sitio.Sistema.MAC) listOf("/opt/homebrew/bin", "/usr/local/bin") else listOf("/usr/bin", "/usr/local/bin", System.getProperty("user.home") + "/.local/bin")
+        val extra = when (Sitio.sistema) {
+            Sitio.Sistema.MAC -> listOf("/opt/homebrew/bin", "/usr/local/bin")
+            Sitio.Sistema.WINDOWS -> emptyList()
+            else -> listOf("/usr/bin", "/usr/local/bin", System.getProperty("user.home") + "/.local/bin")
+        }
         return (p + extra).distinct().map(::File)
     }
 
     /** El programa [nombre] del PATH, o null. */
     fun donde(nombre: String): File? {
         pathPruebas?.let { return if (nombre in it) File("/usr/bin/$nombre") else null }
-        return dirsPath().map { File(it, nombre) }.firstOrNull { it.isFile && it.canExecute() }
+        // (en Windows los programas llevan su extensión: «retroarch» es `retroarch.exe`)
+        val nombres = if (Sitio.sistema == Sitio.Sistema.WINDOWS && !nombre.contains('.')) listOf("$nombre.exe", "$nombre.cmd", "$nombre.bat") else listOf(nombre)
+        return dirsPath().flatMap { d -> nombres.map { File(d, it) } }.firstOrNull { it.isFile && it.canExecute() }
     }
     fun enPath(nombre: String): Boolean = donde(nombre) != null
 

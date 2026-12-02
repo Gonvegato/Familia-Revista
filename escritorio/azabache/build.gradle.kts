@@ -26,7 +26,7 @@ compose.desktop {
         mainClass = "com.gonzalo.azabache.pc.MainKt"
         jvmArgs += listOf("-Dfamilia.version=$version")
         nativeDistributions {
-            targetFormats(TargetFormat.Dmg, TargetFormat.Deb)
+            targetFormats(TargetFormat.Dmg, TargetFormat.Deb, TargetFormat.Msi)
             packageName = "Polaris"
             packageVersion = version
             description = "Tus valoraciones, en la cuenta de la familia"
@@ -34,6 +34,10 @@ compose.desktop {
             modules("java.net.http", "jdk.crypto.ec")
             linux { packageName = "azabache"; menuGroup = "Office"; shortcut = true; iconFile.set(project.file("icono/azabache.png")) }
             macOS { bundleID = "com.gonzalo.azabache"; iconFile.set(project.file("icono/azabache.icns")) }
+            // Windows: un instalador .msi de tu usuario (no pide permiso de administrador, y por eso puede actualizarse sola), con su acceso
+            // en el menú Inicio (grupo «Familia») y en el escritorio. upgradeUuid no se cambia NUNCA: es lo que hace que cada versión nueva
+            // sustituya a la anterior en vez de instalarse al lado.
+            windows { iconFile.set(project.file("icono/azabache.ico")); menuGroup = "Familia"; menu = true; shortcut = true; perUserInstall = true; dirChooser = false; upgradeUuid = "23E96132-F561-5C9A-96EE-E2E519F5E1BD" }
         }
     }
 }
