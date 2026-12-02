@@ -63,7 +63,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0   # (toda la historia: el plan compara con lo que había antes del push, que puede estar varios commits atrás)
       - id: plan
         run: |
           OBJ="${{ github.event.inputs.objetivo }}"
@@ -77,7 +77,11 @@ jobs:
               *)          ANDROID="$OBJ" ;;
             esac
           else
-            CAMBIOS=$(git diff --name-only HEAD~1 HEAD 2>/dev/null || true)
+            # Lo que cambió en TODO el push, no solo en su último commit: un push de varios commits con la versión en el primero
+            # no publicaba nada. Si no se sabe qué había antes (rama nueva, historia reescrita), se mira el último commit como antes.
+            ANTES="${{ github.event.before }}"
+            if [ -z "$ANTES" ] || ! git cat-file -e "$ANTES^{commit}" 2>/dev/null; then ANTES="HEAD~1"; fi
+            CAMBIOS=$(git diff --name-only "$ANTES" HEAD 2>/dev/null || true)
             for app in azabache hiedra marfil cobalto mostaza cobre ammit ptah; do
               if echo "$CAMBIOS" | grep -qx "$app/build.gradle.kts"; then
                 ANDROID="$ANDROID $app"
