@@ -395,12 +395,31 @@ object Biblioteca {
      *  sin el candado, dos «vaciar + llenar» se cruzan y la lista sale duplicada (los juegos de «También juegas», dos veces). */
     internal fun ponLista(nueva: List<Juego>) {
         val sinRepetir = nueva.distinctBy { it.id }
-        synchronized(juegos) { if (sinRepetir != juegos.toList()) { juegos.clear(); juegos.addAll(sinRepetir) } }
+        synchronized(juegos) {
+            if (sinRepetir != juegos.toList()) {
+                // En un solo paso para quien lee: entre «vaciar» y «llenar», otro hilo veía la biblioteca vacía (y «Tu PC» creaba entonces,
+                // con otro id, los juegos que «no estaban»). Si no se puede aplicar de una vez (otro cambio a la vez), como antes.
+                runCatching { androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot { juegos.clear(); juegos.addAll(sinRepetir) } }
+                    .onFailure { juegos.clear(); juegos.addAll(sinRepetir) }
+            }
+        }
+    }
+
+    /**
+     * Varias altas seguidas (importar una carpeta de ROMs): la lista se rehace UNA vez, al final. Antes se rehacía entera por cada juego
+     * (y otra vez por cada aviso de la cuenta): con 1.500 ROMs, la app se quedaba parada. Mientras dura, [poner] deja cada juego en la
+     * lista tal cual, para que el siguiente lo encuentre (dos ROMs del mismo juego siguen yendo a la misma ficha).
+     */
+    @Volatile private var lote = false
+    fun <T> enLote(f: () -> T): T {
+        if (lote) return f()
+        lote = true
+        try { return f() } finally { lote = false; refresca() }
     }
 
     /** Vuelve a montar la lista con lo que hay en la cuenta (se llama sola cuando cambia algo, venga de donde venga). */
     fun refresca() {
-        if (congelada) return
+        if (congelada || lote) return
         val cc = col ?: return
         val porJuego = tiempo?.vivos()?.groupBy { it.texto("ref") } ?: emptyMap()
         val vivos = cc.vivos()
@@ -456,7 +475,8 @@ object Biblioteca {
             if (!j.propias.vacias) t.cambia("${j.id}~${Cuenta.dispositivo}", camposHoras(j, Cuenta.dispositivo, j.propias))
             j.externas.forEach { (f, h) -> if (!h.vacias) t.cambia("${j.id}~$f", camposHoras(j, f, h)) }
         }
-        refresca()
+        if (lote) synchronized(juegos) { val i = juegos.indexOfFirst { it.id == j.id }; if (i >= 0) juegos[i] = j else juegos.add(0, j) }
+        else refresca()
     }
 
     /** Las horas de otras fuentes que eran de otro juego pasan a este (al unir dos juegos que eran el mismo). */

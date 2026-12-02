@@ -87,10 +87,11 @@ object Escaneo {
     }
 
     /** Pasa lo encontrado a la biblioteca. [forzar]: sistema para los que no se reconocen solos (zip, iso…). */
-    fun importar(hallazgos: List<Hallazgo>, forzar: Sistema? = null, externos: String = "/storage/emulated/0"): Informe {
+    fun importar(hallazgos: List<Hallazgo>, forzar: Sistema? = null, externos: String = "/storage/emulated/0", alAvanzar: ((Int) -> Unit)? = null): Informe = Biblioteca.enLote {
         var nuevos = 0; var rep = 0; val sin = ArrayList<Hallazgo>()
         val ahora = System.currentTimeMillis()
-        for (h in hallazgos) {
+        for ((i, h) in hallazgos.withIndex()) {
+            if (alAvanzar != null && i > 0 && i % 25 == 0) alAvanzar(i)
             val s = Catalogo.detectar(h.nombre, h.carpetas) ?: forzar
             if (s == null) { sin.add(h); continue }
             val l = Lanzador.rom(s.id, h.nombre.substringBeforeLast('.', h.nombre))
@@ -103,6 +104,6 @@ object Escaneo {
             nuevos++
         }
         Biblioteca.guardar()
-        return Informe(nuevos, rep, sin)
+        Informe(nuevos, rep, sin)
     }
 }

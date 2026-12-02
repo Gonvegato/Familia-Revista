@@ -38,6 +38,7 @@ import com.swordfish.radialgamepad.library.RadialGamePad
 import com.swordfish.radialgamepad.library.event.Event
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -258,7 +259,10 @@ class JuegoActivity : ComponentActivity() {
         val n = nucleo ?: return null
         val local = Estados.meta(this, j.id, Estados.AUTO)
         fase = FaseJuego.Preparando("Mirando si lo dejaste a medias en otro móvil…")
-        val nube = withTimeoutOrNull(5_000) { withContext(Dispatchers.IO) { Estados.indiceNube(j.id)[Estados.AUTO] } }
+        // La consulta va suelta y aquí solo se espera 5 s: es una petición de red que no se puede cortar, y con `withContext` dentro del
+        // límite se esperaba a que acabara de todos modos (hasta 20–40 s con el wifi de un hotel) antes de empezar a jugar.
+        val consulta = kotlinx.coroutines.CoroutineScope(Dispatchers.IO).async { Estados.indiceNube(j.id)[Estados.AUTO] }
+        val nube = withTimeoutOrNull(5_000) { consulta.await() }
         val subido = local?.let { Estados.subido(this, j.id, Estados.AUTO, it.hash) } ?: false
         val decision = Estados.decidir(local, nube?.takeIf { it.dev != Cuenta.dispositivo || local == null }, n.id, n.version, subido)
         suspend fun bajar(): ByteArray? = try {

@@ -52,7 +52,7 @@ suspend fun reescanearCarpetas(c: Context): Informe {
     var a = 0; var r = 0; val sin = ArrayList<Hallazgo>()
     for (f in Biblioteca.carpetas.toList()) {
         val h = runCatching { Escaneo.listar(c, Uri.parse(f.uri)) }.getOrDefault(emptyList())
-        val inf = Escaneo.importar(h, externos = android.os.Environment.getExternalStorageDirectory().absolutePath)
+        val inf = withContext(Dispatchers.Default) { Escaneo.importar(h, externos = android.os.Environment.getExternalStorageDirectory().absolutePath) }
         a += inf.anadidos; r += inf.repetidos; sin += inf.sinSistema
     }
     // Las ROMs nuevas, a tu kDrive (con wifi), para tenerlas en tus otros móviles
@@ -106,7 +106,8 @@ fun HojaAnadir(inicial: TipoLanzador?, vincularA: String? = null, alVincular: (J
         paso = Paso.Trabajando("Mirando ${uris.size} archivos…")
         scope.launch {
             val hs = withContext(Dispatchers.IO) { uris.mapNotNull { u -> Escaneo.recordar(ctx, u); Escaneo.hallazgoSuelto(ctx, u) } }
-            terminar(Escaneo.importar(hs, externos = externos), 0)
+            // (fuera del hilo de la pantalla, y diciendo por dónde va: una carpeta grande son cientos de altas)
+            terminar(withContext(Dispatchers.Default) { Escaneo.importar(hs, externos = externos) { n -> paso = Paso.Trabajando("Añadiendo $n de ${hs.size}…") } }, 0)
         }
     }
     val carpeta = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { u ->
@@ -117,7 +118,8 @@ fun HojaAnadir(inicial: TipoLanzador?, vincularA: String? = null, alVincular: (J
         paso = Paso.Trabajando("Buscando juegos en «$nombre»…")
         scope.launch {
             val hs = Escaneo.listar(ctx, u) { n -> paso = Paso.Trabajando("Buscando juegos en «$nombre»… $n") }
-            terminar(Escaneo.importar(hs, externos = externos), 0)
+            // (fuera del hilo de la pantalla, y diciendo por dónde va: una carpeta grande son cientos de altas)
+            terminar(withContext(Dispatchers.Default) { Escaneo.importar(hs, externos = externos) { n -> paso = Paso.Trabajando("Añadiendo $n de ${hs.size}…") } }, 0)
         }
     }
 
@@ -140,8 +142,12 @@ fun HojaAnadir(inicial: TipoLanzador?, vincularA: String? = null, alVincular: (J
                 paso = Paso.Resumen(resumen(n, elegidas.size - n, 0) + vincular())
             })
             is Paso.Preguntar -> PreguntaSistema(p.pendientes.size) { s ->
-                val inf = Escaneo.importar(p.pendientes, forzar = s, externos = externos)
-                paso = Paso.Resumen(resumen(p.anadidosAntes + inf.anadidos, inf.repetidos, 0))
+                val pendientes = p.pendientes; val antes = p.anadidosAntes
+                paso = Paso.Trabajando("Añadiendo ${pendientes.size}…")
+                scope.launch {
+                    val inf = withContext(Dispatchers.Default) { Escaneo.importar(pendientes, forzar = s, externos = externos) { n -> paso = Paso.Trabajando("Añadiendo $n de ${pendientes.size}…") } }
+                    paso = Paso.Resumen(resumen(antes + inf.anadidos, inf.repetidos, 0))
+                }
             }
             is Paso.Trabajando -> Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 CircularProgressIndicator(color = Acento); Cuerpo(p.texto)

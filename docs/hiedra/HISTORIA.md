@@ -14,6 +14,10 @@ de una sola vez.
 - Guardar en un hueco sin sitio en el móvil avisa en vez de cerrar Orion con la partida abierta.
 - Con un juego abierto detrás, pedir otro abre ese y no el que estaba.
 - «Salir de la cuenta» sube antes lo pendiente, pide dos toques y la app no vuelve a entrar sola.
+- Añadir una carpeta grande de ROMs ya no deja la app parada: se añaden de una vez, fuera de la pantalla, diciendo por dónde va.
+- «Mirando si lo dejaste a medias en otro móvil…» espera 5 segundos de verdad (con mala red eran hasta 40).
+- La biblioteca se cambia en un solo paso: quien la leía justo entonces la veía vacía, y «Tu PC» creaba juegos repetidos.
+- Los juegos de navegador con dirección `http://` cargan (se quedaban en blanco).
 
 ## 0.9.2 — Mau
 
