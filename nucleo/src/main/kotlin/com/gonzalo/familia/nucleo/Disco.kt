@@ -63,4 +63,17 @@ class RelojSistema : Reloj {
     fun ajusta(horaServidor: Long, horaLocalCuandoLlego: Long = System.currentTimeMillis()) {
         if (horaServidor > 0) desfase = horaServidor - horaLocalCuandoLlego
     }
+
+    /**
+     * La hora del servidor en la cabecera de una respuesta cualquiera ([antes] y [despues]: la hora de aquí al pedir y al acabar de recibir).
+     * Esa cabecera va al segundo, así que solo corrige un reloj que se va de verdad (más de medio minuto); lo fino lo sigue haciendo
+     * [ajusta]. Sin esto el desfase no se conocía hasta la primera SUBIDA con éxito: un dispositivo con el reloj un día adelantado marcaba
+     * sus cambios con la hora de mañana, y durante un día nadie más podía cambiar ese campo (el servidor rechazaba lo de los demás).
+     */
+    fun ajustaSiSeVa(fechaServidor: Long, antes: Long, despues: Long) {
+        if (fechaServidor <= 0L) return
+        if (fechaServidor < antes + desfase - SE_VA || fechaServidor > despues + desfase + SE_VA) desfase = fechaServidor - antes
+    }
+
+    companion object { const val SE_VA = 30_000L }
 }

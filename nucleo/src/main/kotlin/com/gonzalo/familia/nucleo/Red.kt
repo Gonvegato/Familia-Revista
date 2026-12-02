@@ -27,6 +27,16 @@ interface Red {
     fun cortaEscucha() {}
 }
 
+/** Una [Red] que, de paso, dice la hora del servidor de cada respuesta (su cabecera `Date`), con la de aquí al pedir y al recibir. */
+internal class RedConHora(private val de: Red, private val alSaberLaHora: (servidor: Long, antes: Long, despues: Long) -> Unit) : Red {
+    override fun pedir(metodo: String, url: String, cuerpo: String?, tipo: String, cabeceras: Map<String, String>): Red.Respuesta {
+        val antes = System.currentTimeMillis()
+        return de.pedir(metodo, url, cuerpo, tipo, cabeceras).also { if (it.fecha > 0L) alSaberLaHora(it.fecha, antes, System.currentTimeMillis()) }
+    }
+    override fun escuchar(url: String, seguir: () -> Boolean, alEvento: (String, String) -> Unit) = de.escuchar(url, seguir, alEvento)
+    override fun cortaEscucha() = de.cortaEscucha()
+}
+
 /** La red de Java (HttpURLConnection): vale en Android y en el PC. */
 class RedJava(private val espera: Int = 20_000) : Red {
     private val escuchaActiva = java.util.concurrent.atomic.AtomicReference<HttpURLConnection?>(null)

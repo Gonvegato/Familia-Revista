@@ -20,12 +20,14 @@ import java.util.concurrent.TimeUnit
  */
 class Familia(
     val cfg: Config,
-    private val red: Red,
+    red: Red,
     private val disco: Disco,
     seguro: Disco = disco,
     val reloj: RelojSistema = RelojSistema(),
 ) {
-    val sesion = Sesion(cfg, red, seguro, reloj)
+    /** La red, mirando de paso la hora del servidor en cada respuesta: un reloj que se va mucho se corrige antes de la primera subida. */
+    private val red: Red = RedConHora(red) { servidor, antes, despues -> reloj.ajustaSiSeVa(servidor, antes, despues) }
+    val sesion = Sesion(cfg, this.red, seguro, reloj)
     private val seguroDisco = seguro
 
     private val colecciones = java.util.concurrent.ConcurrentHashMap<String, Coleccion>()
