@@ -17,7 +17,7 @@ class SubirRomsWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, 
         val c = applicationContext
         Biblioteca.cargar(c)
         // Otra vuelta mientras suba algo: las ROMs que añadas mientras sube las anteriores también se suben
-        return try { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { var vueltas = 0; while (NubeP.subirRoms(c) > 0 && ++vueltas < 20) Unit }; Result.success() } catch (e: Exception) { Result.retry() }
+        return try { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { var vueltas = 0; while (NubeP.subirRoms(c) > 0 && ++vueltas < 20) Unit }; if (NubeP.fallidas > 0 && runAttemptCount < 4) Result.retry() else Result.success() } catch (e: Exception) { Result.retry() }
     }
 
     companion object {
@@ -42,7 +42,7 @@ class BajarRomsWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, 
         if (!Cuenta.vinculada || !KDrive.on(c)) return Result.success()
         val raiz = NubeP.carpetaBajadas(c) ?: return Result.success()
         return try {
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { for ((j, f) in NubeP.romsQueFaltan()) NubeP.bajarRomAqui(c, j, f, raiz) }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { var fallos = 0; for ((j, f) in NubeP.romsQueFaltan()) if (runCatching { NubeP.bajarRomAqui(c, j, f, raiz) }.isFailure) fallos++; if (fallos > 0) error("$fallos sin bajar") }
             Result.success()
         } catch (e: Exception) { Result.retry() }
     }

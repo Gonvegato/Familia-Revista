@@ -197,6 +197,9 @@ object Sesion {
     }
 
     fun empezar(c: Context, j: Juego, paquete: String = "") {
+        // Si había otra sesión abierta (lanzaste otro juego desde un widget o un acceso directo, sin pasar por Orion), primero se cierra y
+        // se apunta su tiempo: antes la nueva la machacaba y lo jugado se perdía.
+        if (abierta(c)) runCatching { cerrar(c) }
         marcarJugado(j)
         if (j.principal?.tipo != TipoLanzador.WEB) {
             p(c).edit().putString("id", j.id).putLong("desde", System.currentTimeMillis()).putString("paq", paquete).apply()

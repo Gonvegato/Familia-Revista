@@ -237,15 +237,21 @@ object NubeP {
     fun ponRomsSolas(c: Context, v: Boolean) { prefs(c).edit().putBoolean("roms_solas", v).apply() }
 
     /** Sube a tu kDrive las ROMs de este móvil que aún no están (una por una). Devuelve cuántas ha subido. */
+    /** Cuántas ROMs no se pudieron subir en la última vuelta de [subirRoms] (para reintentarlo más tarde). */
+    @Volatile var fallidas = 0
+        private set
+
     fun subirRoms(c: Context, abre: (Juego) -> Arch? = { j -> androidx.documentfile.provider.DocumentFile.fromSingleUri(c, Uri.parse(j.uri))?.takeIf { it.exists() }?.let { DocArch(c, it) } }): Int {
         if (!Cuenta.vinculada || !KDrive.on(c) || !romsSolas(c)) return 0
         val remoto = Cuenta.db("GET", "${Cuenta.raiz}/nube/roms", null)?.let { JSONObject(it) }
         var n = 0
+        fallidas = 0
         for (j in Biblioteca.juegos.toList()) {
             if (j.rom == null || j.uri.isBlank()) continue
             if (remoto?.optJSONObject(kid(j))?.optJSONObject("f")?.has("rom") == true) continue
             val a = abre(j) ?: continue
-            subirRom(c, j, a); n++
+            // (una ROM que falla —un archivo que ya no se deja leer, uno que la nube rechaza— no para a las demás)
+            if (runCatching { subirRom(c, j, a) }.isSuccess) n++ else fallidas++
         }
         return n
     }

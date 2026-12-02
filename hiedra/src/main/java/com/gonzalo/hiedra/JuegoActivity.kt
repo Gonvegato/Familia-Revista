@@ -129,6 +129,13 @@ class JuegoActivity : ComponentActivity() {
 
     // ------------------------------------------------------------------ ciclo de vida
 
+    /** Con un juego abierto detrás, se pide otro (un widget, un acceso directo): se abre ese, no el que estaba (su partida ya se guardó al salir). */
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        val pedido = intent.getStringExtra("id") ?: return
+        if (pedido != juego?.id) { setIntent(intent); recreate() }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Jugando, la versión nueva no se instala (Android cerraría la app con la partida a medias)
@@ -508,9 +515,12 @@ class JuegoActivity : ComponentActivity() {
         val estado = m.estado() ?: run { aviso = "${nucleoDef.nombre} no sabe guardar estados de este juego"; return }
         val app = applicationContext
         kotlin.concurrent.thread {
-            Estados.guardar(app, j.id, h, estado, n.id, n.version)
-            if (Cuenta.vinculada && KDrive.on(app)) Estados.encolarSubida(app, j.id, j.sistema)
-            runOnUiThread { versionEstados++; aviso = "Guardado en el hueco $h" }
+            // (sin sitio en el disco, guardar falla: se dice, y no se cierra la app con la partida abierta)
+            val bien = runCatching {
+                Estados.guardar(app, j.id, h, estado, n.id, n.version)
+                if (Cuenta.vinculada && KDrive.on(app)) Estados.encolarSubida(app, j.id, j.sistema)
+            }.isSuccess
+            runOnUiThread { versionEstados++; aviso = if (bien) "Guardado en el hueco $h" else "No se ha podido guardar (¿queda sitio en el móvil?)" }
         }
         capturar { mini -> mini?.let { kotlin.concurrent.thread { Estados.guardarMiniatura(app, j.id, h, it); runOnUiThread { versionEstados++ } } } }
     }
