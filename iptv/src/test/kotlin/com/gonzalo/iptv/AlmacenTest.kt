@@ -106,6 +106,21 @@ class AlmacenTest {
         assertFalse(todo.contains("s3cr3t0"))
     }
 
+    /** Un servidor saturado que contesta `[]` no vacía el videoclub que ya tenías. */
+    @Test fun unaRespuestaVaciaNoVaciaElVideoclub() {
+        val l = LISTA_XTREAM
+        val a = Almacen(tmp.root, servidorXtream()) { ahora }
+        assertEquals(3, a.actualizaPeliculas(l))
+        val saturado = Almacen(tmp.root, servidorXtream { u -> if (u.contains("action=get_vod_streams")) "[]".toByteArray() else null }) { ahora }
+        val r = runCatching { saturado.actualizaPeliculas(l) }
+        assertTrue("se dice", r.isFailure && r.exceptionOrNull() is IptvError)
+        assertEquals("y se queda lo que había", 3, saturado.peliculas(l).size)
+        assertEquals(3, saturado.estado(l, "peliculas").cuantos); assertTrue(saturado.estado(l, "peliculas").error.isNotBlank())
+        // Si nunca hubo nada, un videoclub vacío es un videoclub vacío
+        val nueva = Almacen(tmp.newFolder("otra"), servidorXtream { u -> if (u.contains("action=get_vod_streams")) "[]".toByteArray() else null }) { ahora }
+        assertEquals(0, nueva.actualizaPeliculas(l))
+    }
+
     @Test fun laGuiaDeUnaListaM3uConVariasFuentes() {
         val a = Almacen(tmp.root, redM3u) { ahora }
         a.actualizaCanales(m3u)

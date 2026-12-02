@@ -278,7 +278,11 @@ class ReproductorActivity : ComponentActivity() {
         principal.removeCallbacks(pulso)
         // (con FFmpeg detrás de los decodificadores del aparato: el AC3 o el DTS que este no sepa, lo decodifica la app)
         val renderers = DefaultRenderersFactory(this).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
-        val p = ExoPlayer.Builder(this, renderers).setMediaSourceFactory(DefaultMediaSourceFactory(datos)).build().also { nuevo ->
+        val p = ExoPlayer.Builder(this, renderers).setMediaSourceFactory(DefaultMediaSourceFactory(datos))
+            // Pide el foco del sonido (una llamada o la música de otra app lo pausan, y vuelve solo si era un momento) y se para al quitar
+            // los auriculares en vez de seguir por el altavoz: con «seguir sonando al salir» sonaban las dos cosas a la vez
+            .setAudioAttributes(androidx.media3.common.AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+            .setHandleAudioBecomingNoisy(true).build().also { nuevo ->
             player = nuevo; if (!parado || !segundoPlano) vista?.player = nuevo
             nuevo.addListener(oyente)
             // (la velocidad que mide el reproductor: con ella se elige la calidad del fútbol la próxima vez)
@@ -609,8 +613,12 @@ class ReproductorActivity : ComponentActivity() {
         super.onStart()
         // Vuelves de seguir sonando: el vídeo, otra vez en la pantalla (el mismo reproductor, sin cortar)
         if (enSegundoPlano) { enSegundoPlano = false; vista?.player = player }
-        if (parado) { parado = false; player?.let { if (estado.directo) { it.seekToDefaultPosition(); it.prepare() }; it.playWhenReady = true } }
+        // (un canal vuelve siempre sonando; una película que habías dejado en pausa, en pausa)
+        if (parado) { parado = false; player?.let { if (estado.directo) { it.seekToDefaultPosition(); it.prepare() }; it.playWhenReady = estado.directo || sonabaAlSalir } }
     }
+
+    /** Si lo que se veía estaba sonando al salir de la pantalla (una película en pausa no se pone sola al volver). */
+    private var sonabaAlSalir = true
 
     /** Sonando con Nut fuera (el vídeo no se pinta). */
     private var enSegundoPlano = false
@@ -628,6 +636,7 @@ class ReproductorActivity : ComponentActivity() {
             return
         }
         // Un canal en directo no se queda bajando datos en segundo plano (ni con la tele apagada)
+        if (!parado) sonabaAlSalir = p?.playWhenReady ?: true
         p?.let { if (estado.directo) it.stop() else it.pause() }
         parado = true
     }

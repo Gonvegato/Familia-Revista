@@ -71,6 +71,13 @@ data class Canal(
     override fun toString() = "Canal($clave, $nombre, $grupo)"
 }
 
+
+/**
+ * Un programa a la hora de un canal cuya guía va desplazada ([Canal.desfase], el `tvg-shift` de su lista, en horas): la guía de otra zona,
+ * o un canal «+1» que reutiliza la del original. Se leía y se guardaba, pero no se aplicaba en ningún sitio.
+ */
+fun Programa.desplazado(horas: Double): Programa = if (horas == 0.0) this else (horas * 3_600_000L).toLong().let { copy(inicio = inicio + it, fin = fin + it) }
+
 /** Un programa de la guía. Las horas, en milisegundos desde 1970 (UTC). */
 data class Programa(
     val canal: String,

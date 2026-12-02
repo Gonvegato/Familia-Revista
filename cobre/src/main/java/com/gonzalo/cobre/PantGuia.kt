@@ -105,7 +105,7 @@ fun PantGuia(alVolver: () -> Unit, alIr: (Destino) -> Unit) {
 /** Una fila de la parrilla: el canal a la izquierda y sus programas en la ventana, cada uno de su largo. */
 @Composable
 private fun FilaGuia(l: Lista, cg: Cargada, c: Canal, desde: Long, hasta: Long, izq: Dp, primera: Boolean, alVer: () -> Unit, alInfo: (Programa) -> Unit) {
-    val ahora = System.currentTimeMillis()
+    val ahora = relojDeLaGuia().let { System.currentTimeMillis() }
     val progs by produceState(emptyList<Programa>(), c.clave, desde, cg) {
         value = withContext(Dispatchers.IO) { runCatching { Tele.programas(l, c).filter { it.fin > desde && it.inicio < hasta } }.getOrDefault(emptyList()) }
     }

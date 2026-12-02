@@ -1,5 +1,6 @@
 package com.gonzalo.cobre
 
+import com.gonzalo.iptv.desplazado
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -106,15 +107,20 @@ object Tele {
                     almacen.actualizaCanales(l)
                     cargadas.remove(l.id); avisa()
                 }
-                val guiaToca = todo || almacen.guiaCaducada(l, AjustesGuia.horas(c))
+                // Como mucho un intento cada 3 horas por sí sola: si la guía del proveedor solo trae hoy y parte de mañana (muy común) «caduca»
+                // siempre, y cada vuelta del reproductor lanzaba otra bajada entera (cientos de MB) que competía con el canal siguiente.
+                val hacePoco = !todo && System.currentTimeMillis() - (intentoGuia[l.id] ?: 0L) < 3 * 3_600_000L
+                val guiaToca = todo || (!hacePoco && almacen.guiaCaducada(l, AjustesGuia.horas(c)))
                 if (guiaToca && (todo || !AjustesGuia.soloWifi(c) || hayWifi(c)) && almacen.fuentesGuia(l).isNotEmpty()) {
+                    intentoGuia[l.id] = System.currentTimeMillis()
                     principal.post { ocupada[l.id] = "Bajando la guía…" }
                     runCatching { almacen.actualizaGuia(l, almacen.canales(l).second, AjustesGuia.dias(c)) }.onFailure { e -> if (todo) error = (e as? IptvError)?.message }
                     cargadas.remove(l.id); avisa()
                 }
                 if (todo && l.esXtream && AjustesDirecto.videoclub(c)) {
                     principal.post { ocupada[l.id] = "Bajando el videoclub…" }
-                    almacen.actualizaPeliculas(l); almacen.actualizaSeries(l); avisa()
+                    // (las series, aunque fallen las películas: iban en fila y un fallo de las primeras dejaba «Series» sin bajar)
+                    try { almacen.actualizaPeliculas(l) } finally { almacen.actualizaSeries(l); avisa() }
                 }
             } catch (e: Exception) {
                 error = Secretos.tapa((e as? IptvError)?.message ?: "No se ha podido poner al día.", l.secretos)
@@ -128,15 +134,23 @@ object Tele {
     /** El videoclub de un login de Xtream, si no está o tiene más de un día (en segundo plano). */
     fun videoclub(l: Lista, alAcabar: () -> Unit = {}) {
         if (fijas != null || !l.esXtream || ocupada.containsKey(l.id)) { alAcabar(); return }
-        val viejo = System.currentTimeMillis() - almacen.estado(l, "peliculas").cuando > 24 * 3_600_000L
-        if (!viejo) { alAcabar(); return }
+        // Cada mitad por su cuenta: si las películas bajaban bien y las series fallaban (son enormes), «Series» se quedaba vacío un día
+        // entero, porque solo se miraba la fecha de las películas.
+        val hace = System.currentTimeMillis() - 24 * 3_600_000L
+        val pelisViejas = almacen.estado(l, "peliculas").cuando < hace; val seriesViejas = almacen.estado(l, "series").cuando < hace
+        if (!pelisViejas && !seriesViejas) { alAcabar(); return }
         ocupada[l.id] = "Bajando el videoclub…"
         hilos.execute {
             var err: String? = null
-            try { almacen.actualizaPeliculas(l); almacen.actualizaSeries(l) } catch (e: Exception) { err = Secretos.tapa((e as? IptvError)?.message ?: "No se ha podido bajar el videoclub.", l.secretos) }
+            fun intenta(baja: () -> Unit) { try { baja() } catch (e: Exception) { err = Secretos.tapa((e as? IptvError)?.message ?: "No se ha podido bajar el videoclub.", l.secretos) } }
+            if (pelisViejas) intenta { almacen.actualizaPeliculas(l) }
+            if (seriesViejas) intenta { almacen.actualizaSeries(l) }
             principal.post { ocupada.remove(l.id); if (err != null) errores[l.id] = err!!; version++; alAcabar() }
         }
     }
+
+    /** Cuándo se intentó por última vez bajar sola la guía de cada lista (en esta sesión de la app). */
+    private val intentoGuia = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     /** Al abrir la app: cada lista se pone al día si le toca (sin molestar). */
     fun alAbrir() { if (fijas == null) Listas.usables().forEach { actualiza(it) } }
@@ -154,7 +168,8 @@ object Tele {
     /** Los programas de un canal: de la guía de la lista o, en Xtream y si no tiene, los de su guía corta (pedidos y guardados un rato). */
     fun programas(l: Lista, c: Canal): List<Programa> {
         val cg = cargada(l)
-        cg?.idGuia(c)?.let { id -> cg.guia?.programas(id)?.takeIf { it.isNotEmpty() }?.let { return it } }
+        // (con su `tvg-shift`, si la lista lo trae: la guía de ese canal va desplazada esas horas)
+        cg?.idGuia(c)?.let { id -> cg.guia?.programas(id)?.takeIf { it.isNotEmpty() }?.let { ps -> return if (c.desfase == 0.0) ps else ps.map { it.desplazado(c.desfase) } } }
         if (!l.esXtream || c.idXtream <= 0 || fijas != null) return emptyList()
         val k = "${l.id}~${c.clave}"
         cortas[k]?.let { (t, p) -> if (System.currentTimeMillis() - t < 15 * 60_000L) return p }
@@ -166,7 +181,9 @@ object Tele {
     /** Lo que se emite ahora y lo siguiente (de la guía ya bajada: no pide nada a la red; para pintar listas largas). */
     fun ahoraYDespuesRapido(cg: Cargada, c: Canal, ahora: Long = System.currentTimeMillis()): Pair<Programa?, Programa?> {
         val id = cg.idGuia(c) ?: return (cortas["${cg.lista.id}~${c.clave}"]?.second?.let { l -> l.firstOrNull { it.emitiendose(ahora) } to l.firstOrNull { it.inicio > ahora } }) ?: (null to null)
-        return cg.guia?.ahoraYDespues(id, ahora) ?: (null to null)
+        if (c.desfase == 0.0) return cg.guia?.ahoraYDespues(id, ahora) ?: (null to null)
+        val ms = (c.desfase * 3_600_000L).toLong()
+        return cg.guia?.ahoraYDespues(id, ahora - ms)?.let { (ya, luego) -> ya?.desplazado(c.desfase) to luego?.desplazado(c.desfase) } ?: (null to null)
     }
 
     // ---------------------------------------------------------------- ver un canal (la dirección lleva secretos: no se enseña ni se apunta)
@@ -187,7 +204,9 @@ object Tele {
         return when (AjustesDirecto.orden(ctx)) {
             AjustesDirecto.Orden.LISTA -> l
             AjustesDirecto.Orden.NUMERO -> l.sortedWith(compareBy({ if (it.numero > 0) it.numero else Int.MAX_VALUE }, { it.nombre.lowercase() }))
-            AjustesDirecto.Orden.NOMBRE -> l.sortedBy { com.gonzalo.iptv.Buscar.normal(it.nombre) }
+            // (la clave de cada canal, una sola vez: `sortedBy` la calculaba dos veces por comparación, millones con una lista enorme, y
+            // la pantalla se quedaba colgada al entrar en «Todos» por nombre)
+            AjustesDirecto.Orden.NOMBRE -> l.map { com.gonzalo.iptv.Buscar.normal(it.nombre) to it }.sortedBy { it.first }.map { it.second }
         }
     }
 

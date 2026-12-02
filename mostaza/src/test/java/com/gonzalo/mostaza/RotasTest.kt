@@ -18,6 +18,14 @@ class RotasTest {
         assertFalse(FuentesRotas.esAviso(FuentesRotas.MAX_AVISO_MS, 96))
     }
 
+    /** Solo una dirección directa de un debrid puede ser «el aviso»: ni un torrent, ni un archivo tuyo, ni un especial de dos minutos. */
+    @Test fun soloSeSospechaDeLoQuePuedeSerUnAviso() {
+        assertTrue(FuentesRotas.puedeSerAviso(TipoFuente.DIRECTA, privada = false, especial = false))
+        assertFalse("un torrent", FuentesRotas.puedeSerAviso(TipoFuente.TORRENT, privada = false, especial = false))
+        assertFalse("un archivo de tu nube", FuentesRotas.puedeSerAviso(TipoFuente.DIRECTA, privada = true, especial = false))
+        assertFalse("un extra de la temporada 0", FuentesRotas.puedeSerAviso(TipoFuente.DIRECTA, privada = false, especial = true))
+    }
+
     @Test fun elCampoValeParaLaCuentaYNoLlevaSecretos() {
         val c = Elector.clave(Fuente(nombre = "x", url = "https://rd.example/resolve/CLAVESECRETA/abc/Peli.2024.1080p.mkv"))
         val k = FuentesRotas.campo(c)

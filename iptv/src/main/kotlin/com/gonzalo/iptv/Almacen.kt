@@ -175,7 +175,13 @@ class Almacen(private val dir: File, private val red: Red, private val envoltori
     private fun videoclub(l: Lista, que: String, hacer: (Xtream, DataOutputStream) -> Int): Int {
         if (!l.esXtream) return 0
         try {
-            val n = aparte(f(l, "$que.bin")) { t -> DataOutputStream(BufferedOutputStream(FileOutputStream(t), 64 * 1024)).use { o -> hacer(Xtream(l, red), o) } }
+            // Un servidor saturado contesta a veces `[]` (o una página de error con un 200): si antes había algo, no es que el videoclub se
+            // haya vaciado. Se conserva lo que había y se dice, en vez de dejar Películas o Series en blanco un día entero.
+            val habia = estado(l, que).cuantos
+            val n = aparte(f(l, "$que.bin")) { t ->
+                DataOutputStream(BufferedOutputStream(FileOutputStream(t), 64 * 1024)).use { o -> hacer(Xtream(l, red), o) }
+                    .also { if (it == 0 && habia > 0) throw IptvError("El servidor ha contestado vacío: se queda lo que había.") }
+            }
             ponEstado(l, que, Estado(reloj(), n))
             return n
         } catch (e: Exception) {
@@ -323,5 +329,10 @@ class Almacen(private val dir: File, private val red: Red, private val envoltori
 
 /** Buscar sin mirar acentos ni mayúsculas. */
 object Buscar {
-    fun normal(s: String): String = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase().trim()
+    private val MARCAS = Regex("\\p{M}+")
+    /** Sin tildes y en minúsculas. (La expresión, hecha una vez; y lo que no lleva tildes no pasa por el normalizador: con listas de
+     *  cien mil canales esto se llama cien mil veces al ordenar o buscar.) */
+    fun normal(s: String): String =
+        if (s.all { it.code < 128 }) s.lowercase().trim()
+        else MARCAS.replace(java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD), "").lowercase().trim()
 }

@@ -378,7 +378,11 @@ class ReproductorActivity : ComponentActivity() {
         val renderers = androidx.media3.exoplayer.DefaultRenderersFactory(this).setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setMediaCodecSelector(selector).setEnableDecoderFallback(true)
         val p = ExoPlayer.Builder(this, renderers).setMediaSourceFactory(DefaultMediaSourceFactory(datos))
-            .setBandwidthMeter(DefaultBandwidthMeter.getSingletonInstance(this)).build().also { nuevo ->
+            .setBandwidthMeter(DefaultBandwidthMeter.getSingletonInstance(this))
+            // El sonido es «una película»: pide el foco (una llamada o la música de otra app lo pausan, y vuelve solo si era un momento)
+            // y se pausa al quitar los auriculares en vez de seguir por el altavoz
+            .setAudioAttributes(androidx.media3.common.AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+            .setHandleAudioBecomingNoisy(true).build().also { nuevo ->
                 player = nuevo; vista?.player = nuevo
                 nuevo.addListener(oyente)
                 nuevo.addAnalyticsListener(analitica)
@@ -588,7 +592,9 @@ class ReproductorActivity : ComponentActivity() {
     private fun esAvisoDelDebrid(p: Player): Boolean {
         if (avisoDelDebrid) return true
         val dur = p.duration.takeIf { it != C.TIME_UNSET } ?: 0L
-        if (!FuentesRotas.esAviso(dur, encargo.meta?.minutos ?: 0)) return false
+        val f = encargo.elegida.fuente
+        val especial = encargo.meta?.esSerie == true && encargo.video?.temporada == 0
+        if (!FuentesRotas.puedeSerAviso(f.tipo, f.privada, especial) || !FuentesRotas.esAviso(dur, encargo.meta?.minutos ?: 0)) return false
         avisoDelDebrid = true
         FuentesRotas.apunta(applicationContext, Elector.clave(encargo.elegida.fuente))
         // (lo de esta sesión sigue con la otra fuente; de este vídeo, nada)
@@ -837,7 +843,7 @@ class ReproductorActivity : ComponentActivity() {
     }
 
     /** El siguiente episodio: sus fuentes, y la que toca (la del mismo grupo que esta, si la hay). */
-    private fun siguienteYa() {
+    private fun siguienteYa(visto: Boolean = true) {
         val sig = videoSiguiente() ?: return
         estado.cuentaAtras = -1; estado.siguiente = null; estado.cargando = true
         val grupo = encargo.elegida.fuente.grupo
@@ -848,7 +854,9 @@ class ReproductorActivity : ComponentActivity() {
             val e = Elector.elige(cs, AjustesElector.prefs(applicationContext), red, Conexion.capacidades(applicationContext), m?.minutos ?: 0, Torrents.usables(applicationContext, red), grupo,
                 MemoriaPistas.busca(applicationContext), Decodificadores.yRotas(applicationContext))
             val c = e.elegida ?: run { estado.cargando = false; estado.aviso = "No hay fuentes para el episodio siguiente."; return@launch }
-            visionado?.termina(estado.dur, estado.dur)
+            // ([visto] falso: saltaste con la tecla a mitad de capítulo. Se apunta por dónde ibas, no «visto»: antes quedaba con su ✓ y
+            // sin punto para seguir.)
+            if (visto) visionado?.termina(estado.dur, estado.dur) else visionado?.termina(posAhora, estado.dur)
             cierraTorrent()
             val nuevo = Encargo(encargo.breve, m, sig, c, e.ordenadas, automatica = true)
             tanteo = nuevoTanteo(nuevo)
@@ -883,7 +891,8 @@ class ReproductorActivity : ComponentActivity() {
             KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD, KeyEvent.KEYCODE_MEDIA_STEP_BACKWARD -> { salta(-AjustesReproductor.salto(this)); return true }
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD, KeyEvent.KEYCODE_MEDIA_STEP_FORWARD -> { salta(AjustesReproductor.salto(this)); return true }
             KeyEvent.KEYCODE_MEDIA_STOP -> { finish(); return true }
-            KeyEvent.KEYCODE_MEDIA_NEXT -> { if (videoSiguiente() != null) siguienteYa() else muestra("Es el último episodio"); return true }
+            // (con «Siguiente episodio» ya en pantalla —los créditos— es darlo por visto; a mitad de capítulo, no)
+            KeyEvent.KEYCODE_MEDIA_NEXT -> { if (videoSiguiente() != null) siguienteYa(visto = estado.siguiente != null || estado.cuentaAtras >= 0) else muestra("Es el último episodio"); return true }
             KeyEvent.KEYCODE_CAPTIONS -> { estado.visibles = true; eligeSubs(); return true }
             KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK -> { estado.visibles = true; eligeAudio(); return true }
             KeyEvent.KEYCODE_INFO, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_BUTTON_Y -> { estado.visibles = true; return true }

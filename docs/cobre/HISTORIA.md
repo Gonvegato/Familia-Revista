@@ -15,6 +15,15 @@ servidor de Xtream Codes (servidor, usuario y contraseña).
 - Lo que el servidor niega (cuenta caducada, demasiadas pantallas, ya no existe) se dice ya, sin 47 segundos de reintentos.
 - Un fallo del decodificador a media emisión intenta reconectar antes de decir que no sabe reproducirlo.
 - Saltar con la duración aún sin saber no vuelve al principio (pisaba por dónde ibas).
+- Pide el foco del sonido: una llamada o la música de otra app lo pausan (y vuelve solo si era un momento), y al quitar los auriculares se
+  para en vez de seguir por el altavoz.
+- Una película que dejaste en pausa ya no se pone sola al volver a la app (un canal sí vuelve sonando).
+- «Lo que echan ahora» y su barra avanzan con el reloj en Directo, Favoritos y la Guía (se quedaban en la hora a la que entraste).
+- Con una lista enorme, «Todos» ordenado por nombre ya no deja la pantalla colgada.
+- `tvg-shift` se aplica: los canales cuya lista dice que su guía va desplazada (otra zona, los «+1») salen a su hora.
+- La guía ya no se vuelve a bajar entera cada vez que cierras el reproductor cuando la del proveedor es corta: como mucho, sola, cada 3 horas.
+- El videoclub: si el servidor contesta vacío se conserva lo que había (antes Películas se quedaba en blanco un día), y las series se bajan
+  aunque fallen las películas, y se reintentan por su cuenta.
 
 ## 0.9.1 — las horas, en las del móvil
 

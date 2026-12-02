@@ -19,6 +19,11 @@ addon de fuentes ni de torrents: los pones tú.
   encendida mientras prepara un torrent.
 - «Siguiente» tras un especial no pone el T1·E1; saltar mientras carga no vuelve al principio; «volver a ver» algo ya visto, días
   después, empieza desde el principio y no en los créditos.
+- Pide el foco del sonido: una llamada o la música de otra app lo pausan, y al quitar los auriculares se pausa en vez de seguir por el
+  altavoz (con el reproductor propio; con el motor de VLC aún no).
+- Un extra corto de verdad (un especial de dos minutos, un archivo tuyo, un torrent) ya no se toma por el «aviso» de tu debrid: antes no
+  se podía ver y su fuente quedaba apuntada como rota 30 días.
+- La tecla «siguiente» del mando a mitad de capítulo ya no lo da por visto: apunta por dónde ibas.
 
 ## 0.9.0 — movimiento como Seshat
 

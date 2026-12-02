@@ -111,7 +111,8 @@ private fun ListaCanales(l: Lista, cg: Cargada, grupo: String, canales: List<Can
         if (!grupo.startsWith("\u0001")) EnlaceRevista(if (grupo in ocultos) "Volver a enseñar" else "Esconder el grupo") { MiCuenta.ocultaGrupo(l.id, grupo, grupo !in ocultos) }
     }
     if (canales.isEmpty()) { Nota(if (grupo == G_FAVORITOS) "Aún no tienes favoritos en esta lista: márcalos con ★." else "No hay canales aquí.", Modifier.padding(top = 12.dp)); return }
-    val ahora = remember(Tele.version) { System.currentTimeMillis() }
+    val reloj = relojDeLaGuia()
+    val ahora = remember(Tele.version, reloj) { System.currentTimeMillis() }
     LazyColumn(Modifier.fillMaxSize()) {
         itemsIndexed(canales, key = { _, c -> c.clave }) { i, c ->
             FilaCanal(l, cg, c, i, ahora) { Reproducir.canal(ctx, l, canales, c) }

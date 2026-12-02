@@ -74,6 +74,13 @@ fun listaActual(c: Context): Lista? {
     return l.firstOrNull { it.id == AjustesDirecto.lista(c) } ?: l.firstOrNull()
 }
 
+/** La hora, puesta al día cada medio minuto: «lo que echan ahora» y su barra avanzan con el reloj aunque no cambie nada más en la pantalla. */
+@Composable
+fun relojDeLaGuia(): Long {
+    val t by androidx.compose.runtime.produceState(System.currentTimeMillis()) { while (true) { kotlinx.coroutines.delay(30_000L); value = System.currentTimeMillis() } }
+    return t
+}
+
 /** Lo de una lista leído del disco (fuera del hilo principal), y otra vez cuando cambia. */
 @Composable
 fun rememberCargada(l: Lista?): Cargada? {

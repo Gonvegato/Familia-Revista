@@ -25,6 +25,13 @@ object FuentesRotas {
     fun esAviso(duracionMs: Long, minutosEsperados: Int): Boolean =
         duracionMs in 1 until MAX_AVISO_MS && (minutosEsperados <= 0 || minutosEsperados > 10)
 
+    /**
+     * ¿Cabe sospechar de esta fuente? El vídeo de aviso lo pone un debrid en una dirección directa: un torrent o un archivo tuyo (de tu
+     * nube) no lo son nunca, y un «especial» de una serie (temporada 0: un tráiler, una escena eliminada) dura dos minutos de verdad.
+     * Antes un extra corto se tomaba por aviso: no se podía ver y su fuente quedaba apuntada como rota 30 días, en todos tus dispositivos.
+     */
+    fun puedeSerAviso(tipo: TipoFuente, privada: Boolean, especial: Boolean): Boolean = tipo == TipoFuente.DIRECTA && !privada && !especial
+
     /** El campo de la cuenta de una fuente: «r» y 24 cifras hexadecimales de la huella SHA-256 de su clave. */
     fun campo(clave: String): String {
         val d = java.security.MessageDigest.getInstance("SHA-256").digest(clave.toByteArray())

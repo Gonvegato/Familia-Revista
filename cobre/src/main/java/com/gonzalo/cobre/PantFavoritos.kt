@@ -29,7 +29,7 @@ fun rememberFavoritosVivos(): Pair<List<Triple<Lista, Canal, Favorito>>, Map<Str
 @Composable
 fun ListaFavoritos(favs: List<Triple<Lista, Canal, Favorito>>, cargadas: Map<String, Cargada?>) {
     val ctx = LocalContext.current
-    val ahora = System.currentTimeMillis()
+    val ahora = relojDeLaGuia().let { System.currentTimeMillis() }
     val columnas = if (esAncha()) 2 else 1
     favs.chunked(columnas).forEach { fila ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
