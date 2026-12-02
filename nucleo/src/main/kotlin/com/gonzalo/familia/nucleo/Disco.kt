@@ -31,7 +31,9 @@ class DiscoArchivos(private val dir: File) : Disco {
             val tmp = File(destino.parentFile, destino.name + "." + Thread.currentThread().id + "." + System.nanoTime() + ".tmp")
             try {
                 tmp.outputStream().use { o -> o.write(datos); o.fd.sync() }
-                if (!tmp.renameTo(destino)) { destino.delete(); if (!tmp.renameTo(destino)) throw java.io.IOException("No se pudo guardar $nombre") }
+                // (sustituir de una vez: en Windows `renameTo` falla si el destino existe, y borrar antes dejaba un instante sin archivo)
+                try { java.nio.file.Files.move(tmp.toPath(), destino.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE) }
+                catch (e: java.nio.file.AtomicMoveNotSupportedException) { java.nio.file.Files.move(tmp.toPath(), destino.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
             } finally { tmp.delete() }
         }
     }

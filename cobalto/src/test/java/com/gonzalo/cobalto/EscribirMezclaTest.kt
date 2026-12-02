@@ -50,4 +50,32 @@ class EscribirMezclaTest {
         assertEquals(base.replace("Párrafo 2.\n", "Párrafo 2 (móvil).\n").replace("Párrafo 2999.", "Párrafo 2999 (PC)."), m.texto)
         assert(System.currentTimeMillis() - t0 < 3000) { "demasiado lento" }
     }
+
+    @Test fun unParrafoReescritoNoSeJuntaPorPalabrasConUnRetoque() {
+        // Uno lo reescribe entero, el otro lo retoca: antes salía «Cuando Ana entró, su hermano despacio ya no estaba muerto en la casa.», sin choque
+        val base = "Ana abrió la puerta y vio a su hermano en el suelo."
+        val aqui = "Cuando Ana entró, su hermano ya no estaba en la casa."
+        val fuera = "Ana abrió la puerta despacio y vio a su hermano muerto en el suelo."
+        val m = EscribirMezcla.texto(base, aqui, fuera, true)
+        assertEquals("es un choque", 1, m.choques)
+        assertEquals("se queda el preferido, entero", aqui, m.texto)
+        assertEquals(fuera, EscribirMezcla.texto(base, aqui, fuera, false).texto)
+        val m2 = EscribirMezcla.texto("El rey miró la torre.", "La noche cayó sobre la ciudad.", "El rey miró la torre negra.", true)
+        assertEquals(1, m2.choques); assertEquals("La noche cayó sobre la ciudad.", m2.texto)
+        // Dos retoques del mismo párrafo en sitios distintos se siguen juntando
+        val m3 = EscribirMezcla.texto(base, "Ana abrió la puerta despacio y vio a su hermano en el suelo.", "Ana abrió la puerta y vio a su hermano muerto en el suelo.", true)
+        assertEquals(0, m3.choques); assertEquals("Ana abrió la puerta despacio y vio a su hermano muerto en el suelo.", m3.texto)
+    }
+
+    @Test fun sinBaseUnaEscenaDeVariosParrafosChocaYNoSeDuplica() {
+        // Lo que pasaba al salir de la cuenta y volver a entrar: sin base, los párrafos de uno quedaban seguidos de los del otro
+        val viejo = (1..5).joinToString("\n\n") { "Párrafo $it de siempre." }
+        val nuevo = (1..8).joinToString("\n\n") { if (it == 3) "Párrafo 3 retocado." else "Párrafo $it de siempre." }
+        fun escena(t: String) = JSONObject().put("id", "e1").put("t", Escritos.T_ESCENA).put("titulo", "Uno").put("texto", t)
+        val m = EscribirMezcla.docs(null, escena(viejo), escena(nuevo), prefiereNuestro = false)
+        assertEquals(nuevo, m.o.getString("texto"))
+        assertEquals(1, m.choques); assertEquals(setOf("texto"), m.chocan)
+        // Iguales, o uno vacío: sin choque
+        assertEquals(0, EscribirMezcla.docs(null, escena(nuevo), escena(nuevo), true).choques)
+    }
 }

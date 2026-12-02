@@ -95,7 +95,10 @@ import java.util.Locale
 private val ES = Locale("es", "ES")
 
 /** Lo que el editor lleva de una escena: su id y lo último escrito (para guardarlo al salir, aunque ya se esté en otra). */
-private class EscenaViva(val id: String, var texto: String, var titulo: String)
+private class EscenaViva(val id: String, var texto: String, var titulo: String) {
+    /** El título tal como está en el documento (al abrir, o tras lo último que llegó o se guardó): solo se escribe si aquí se ha cambiado. */
+    var tituloDoc: String = titulo
+}
 
 /**
  * El editor de una escena: una página de libro donde escribir con el formato a la vista, con concentración a pantalla
@@ -147,7 +150,10 @@ fun EscribirEditor(eid: String, onBack: () -> Unit, abrirEscena: (String) -> Uni
         if (x === viva) { x.texto = tf.text; x.titulo = titulo }
         val d = e.get(x.id) ?: return
         if (d.s("texto") != x.texto) e.escribe(x.id, x.texto)
-        if (d.s("titulo") != x.titulo) e.edita(x.id) { put("titulo", x.titulo) }
+        // (el título solo si se ha cambiado AQUÍ: si llegó otro de otro dispositivo y aquí no se tocó, el de aquí es el viejo, y
+        // escribirlo al salir o al apagar la pantalla pisaba el bueno en todos)
+        if (x.titulo != x.tituloDoc && d.s("titulo") != x.titulo) e.edita(x.id) { put("titulo", x.titulo) }
+        x.tituloDoc = x.titulo
         if (x === viva) guardado = x.texto
     }
     DisposableEffect(eid) {
@@ -171,11 +177,15 @@ fun EscribirEditor(eid: String, onBack: () -> Unit, abrirEscena: (String) -> Uni
     LaunchedEffect(eid) { e.instantanea(eid, escena.s("texto"), hueco = 3_600_000L) }
     // Se guarda a los 0,6 s de dejar de escribir; una instantánea (historial) cada 5 min
     LaunchedEffect(tf.text) { if (tf.text != guardado) { kotlinx.coroutines.delay(600); e.escribe(eid, tf.text); guardado = tf.text } }
+    // …y, tecleando de corrido sin esa pausa, como muy tarde cada 4 s (antes una ráfaga larga no se guardaba hasta parar)
+    LaunchedEffect(eid) { while (true) { kotlinx.coroutines.delay(4_000); if (tf.text != guardado) { val t = tf.text; e.escribe(eid, t); guardado = t } } }
     LaunchedEffect(eid) { while (true) { kotlinx.coroutines.delay(300_000); e.instantanea(viva.id, viva.texto) } }
-    LaunchedEffect(titulo) { if (titulo != escena.s("titulo")) { kotlinx.coroutines.delay(500); e.edita(eid) { put("titulo", titulo) } } }
+    LaunchedEffect(titulo) { if (titulo != viva.tituloDoc) { kotlinx.coroutines.delay(500); e.edita(eid) { put("titulo", titulo) }; viva.tituloDoc = titulo } }
     // Si otro dispositivo cambia esta escena: si aquí no hay nada sin guardar, se ve al momento; si lo hay, se juntan los dos
     // a tres bandas (desde lo último guardado aquí) y, si chocan en el mismo trozo, lo de fuera se guarda como borrador
     LaunchedEffect(ver) {
+        // El título que llega de fuera: si aquí no se ha tocado, se adopta
+        e.get(eid)?.s("titulo")?.let { rt -> if (rt != viva.tituloDoc) { if (titulo == viva.tituloDoc) titulo = rt; viva.tituloDoc = rt } }
         val r = e.get(eid)?.s("texto") ?: return@LaunchedEffect
         if (r == guardado) return@LaunchedEffect
         if (tf.text == guardado) {

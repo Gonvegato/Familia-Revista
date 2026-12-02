@@ -59,7 +59,7 @@ compose.desktop {
         mainClass = "com.gonzalo.cobalto.pc.MainKt"
         jvmArgs += listOf("-Dfamilia.version=$version")
         nativeDistributions {
-            targetFormats(TargetFormat.Dmg, TargetFormat.Deb)
+            targetFormats(TargetFormat.Dmg, TargetFormat.Deb, TargetFormat.Msi)
             packageName = "Nova"
             packageVersion = version
             description = "Lo que escribes, en la cuenta de la familia"
@@ -67,6 +67,10 @@ compose.desktop {
             modules("java.net.http", "jdk.crypto.ec")
             linux { packageName = "cobalto"; menuGroup = "Office"; shortcut = true; iconFile.set(project.file("icono/cobalto.png")) }
             macOS { bundleID = "com.gonzalo.cobalto"; iconFile.set(project.file("icono/cobalto.icns")) }
+            // Windows: un instalador .msi de tu usuario (no pide permiso de administrador, y por eso puede actualizarse sola), con su acceso
+            // en el menú Inicio (grupo «Familia») y en el escritorio. upgradeUuid no se cambia NUNCA: es lo que hace que cada versión nueva
+            // sustituya a la anterior en vez de instalarse al lado.
+            windows { iconFile.set(project.file("icono/cobalto.ico")); menuGroup = "Familia"; menu = true; shortcut = true; perUserInstall = true; dirChooser = false; upgradeUuid = "79BC8EFB-3AF9-563D-9448-A95BE20D8D85" }
         }
     }
 }

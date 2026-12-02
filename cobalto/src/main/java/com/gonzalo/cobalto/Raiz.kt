@@ -19,6 +19,8 @@ import androidx.compose.ui.platform.LocalContext
 /** Arranca los datos de la app (una vez). */
 fun iniciar(c: Context) {
     com.gonzalo.familia.VisorMapas.estilo = { estiloVisor() }
+    // «… en la papelera · DESHACER»: el aviso lo pinta la capa de avisos de la familia (antes nadie lo ponía y el aviso no salía nunca)
+    EscribirHub.deshacer = { texto, deshace -> com.gonzalo.familia.Avisos.di(texto, deshace) }
     Skin.cargar(c)
     TemaAtrio.cargarGuardado(c)
     Cuenta.cargar(c); SincroP.iniciar(c)

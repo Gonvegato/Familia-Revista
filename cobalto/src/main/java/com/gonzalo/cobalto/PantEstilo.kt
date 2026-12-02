@@ -224,7 +224,12 @@ private fun SeccionCuenta() {
             }
         }
         Filete(1.dp, Line)
-        MagLink("Salir de la cuenta", "Tus obras se quedan aquí; dejan de sincronizarse") { SincroP.parar(); Cuenta.salir(); Escritos.get(ctx).olvidaNube(); Publicar.olvidar(ctx) }
+        // (dos toques; lo escrito se queda en este dispositivo y, al volver a entrar en la misma cuenta, se junta con lo de la nube como siempre)
+        var seguroSalir by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        androidx.compose.runtime.LaunchedEffect(seguroSalir) { if (seguroSalir) { kotlinx.coroutines.delay(5_000); seguroSalir = false } }
+        MagLink(if (seguroSalir) "Toca otra vez para salir" else "Salir de la cuenta", "Solo en Nova y en este dispositivo. Lo que has escrito se queda aquí; deja de sincronizarse hasta que vuelvas a entrar") {
+            if (!seguroSalir) seguroSalir = true else { seguroSalir = false; SincroP.parar(); Cuenta.salir(); Publicar.olvidar(ctx) }
+        }
     }
     aviso?.let { Text(it, color = Acento, fontFamily = Display, fontStyle = FontStyle.Italic, fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp)) }
 }

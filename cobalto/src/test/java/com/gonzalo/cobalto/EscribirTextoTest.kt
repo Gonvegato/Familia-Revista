@@ -79,4 +79,18 @@ class EscribirTextoTest {
         h.apunta(v("otra cosa"), 20_000, 900)
         assertFalse("escribir borra lo que se podía rehacer", h.puedeRehacer)
     }
+
+    @Test fun teclearDeCorridoNoAcumulaUnParrafoEnteroEnUnSoloPasoDeDeshacer() {
+        // 200 letras tecleadas sin una sola pausa de 0,9 s (una cada 120 ms): antes era UN paso y Deshacer se llevaba todo
+        val h = HistorialTexto(v(""))
+        var t = ""; var ms = 0L
+        repeat(200) { t += "a"; ms += 120; h.apunta(androidx.compose.ui.text.input.TextFieldValue(t, androidx.compose.ui.text.TextRange(t.length)), ms, 900) }
+        val trasUno = h.deshace()!!.text
+        assertTrue("deshacer quita solo lo último (quedan ${trasUno.length} de 200)", trasUno.length in 150..199)
+        // Intro abre paso: deshacer tras un párrafo nuevo devuelve al final del anterior
+        val h2 = HistorialTexto(v(""))
+        fun tv(x: String) = androidx.compose.ui.text.input.TextFieldValue(x, androidx.compose.ui.text.TextRange(x.length))
+        h2.apunta(tv("Uno"), 0, 900); h2.apunta(tv("Uno."), 100, 900); h2.apunta(tv("Uno.\n"), 200, 900); h2.apunta(tv("Uno.\nD"), 300, 900)
+        assertEquals("Uno.", h2.deshace()!!.text)
+    }
 }

@@ -139,7 +139,12 @@ class Escritos(private val dir: File, private val nube: NubeEscritos = NubeEscri
     private fun graba(f: File, txt: String) {
         val tmp = File(f.parentFile, f.name + ".tmp")
         tmp.writeText(txt)
-        if (!tmp.renameTo(f)) { f.writeText(txt); tmp.delete() }
+        // (sustituir de una vez; en Windows —Nova del ordenador comparte este archivo— `renameTo` falla si el destino existe y cada guardado
+        // acababa escribiendo directamente sobre el documento: un corte a medias lo dejaba roto)
+        try {
+            try { java.nio.file.Files.move(tmp.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE) }
+            catch (e: java.nio.file.AtomicMoveNotSupportedException) { java.nio.file.Files.move(tmp.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
+        } catch (e: Exception) { f.writeText(txt); tmp.delete() }
     }
 
     private fun guarda(d: Doc) { val txt = d.o.toString(); disco.execute { runCatching { graba(archivo(d.id), txt) } } }
@@ -537,6 +542,8 @@ class Escritos(private val dir: File, private val nube: NubeEscritos = NubeEscri
     suspend fun sincroniza(): Boolean = mutex.withLock {
         withContext(Dispatchers.IO) {
             if (!nube.vinculada) return@withContext false
+            // (si es otra cuenta que la última vez, se olvida lo que se sabía de la nube; si es la misma, no: ver [olvidaNube])
+            cuenta(nube.uid)
             val llego = bajaYa()
             subeYa()
             error = ""
@@ -747,7 +754,11 @@ class Escritos(private val dir: File, private val nube: NubeEscritos = NubeEscri
     /** Para los datos de una copia (exportar) y para las pruebas. */
     fun volcado(): JSONArray = JSONArray().also { a -> docs.values.sortedBy { it.id }.forEach { a.put(it.o) } }
 
-    /** Al cerrar sesión en otra cuenta, lo de esta se queda en el dispositivo; solo se olvida lo que se sabía de la nube. */
+    /**
+     * Al entrar en OTRA cuenta, lo escrito aquí se queda en el dispositivo; solo se olvida lo que se sabía de la nube (lo hace [cuenta]).
+     * Al salir y volver a entrar en la MISMA no se llama: sin lo que se sabía de la nube, cada escena tocada fuera entre medias se
+     * juntaba sin base y quedaba con los párrafos duplicados.
+     */
     fun olvidaNube() { acked.clear(); guardaIndice() }
 
     /** Si ahora estás en otra cuenta que la última vez, todo lo escrito aquí se sube a la nueva (y se olvida lo que se sabía de la anterior). */

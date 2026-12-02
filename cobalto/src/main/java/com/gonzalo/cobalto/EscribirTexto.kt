@@ -245,12 +245,22 @@ class HistorialTexto(inicial: TextFieldValue, private val tope: Int = 200) {
     private val adelante = ArrayDeque<TextFieldValue>()
     private var actual = inicial
     private var ultima = 0L
+    private var abierto = 0L   // cuándo se abrió el paso de deshacer en curso
 
-    /** Apunta el cambio [v]. Los que llegan en menos de [junta] ms de otro cambio pequeño se funden con él. */
+    /**
+     * Apunta el cambio [v]. Los que llegan en menos de [junta] ms de otro cambio pequeño se funden con él, pero un paso no crece sin
+     * fin: se cierra a los 3 s de haberse abierto, al pasar de unas 40 letras o al pulsar Intro. Antes, quien tecleaba de corrido (sin
+     * pararse 0,9 s) acumulaba párrafos enteros en un solo paso, y Deshacer por una errata se llevaba el párrafo entero.
+     */
     fun apunta(v: TextFieldValue, ahora: Long = System.currentTimeMillis(), junta: Long = 900L) {
         if (v.text == actual.text) { actual = v; return }
         val grande = kotlin.math.abs(v.text.length - actual.text.length) > 24
-        if (atras.isEmpty() || grande || ahora - ultima > junta) { atras.addLast(actual); if (atras.size > tope) atras.removeFirst() }
+        val largo = atras.lastOrNull()?.let { kotlin.math.abs(v.text.length - it.text.length) > 40 } ?: false
+        val intro = v.text.length == actual.text.length + 1 && v.selection.start in 1..v.text.length && v.text[v.selection.start - 1] == '\n'
+        if (atras.isEmpty() || grande || largo || intro || ahora - ultima > junta || ahora - abierto > 3_000L) {
+            atras.addLast(actual); if (atras.size > tope) atras.removeFirst()
+            abierto = ahora
+        }
         ultima = ahora
         actual = v
         adelante.clear()

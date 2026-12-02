@@ -25,7 +25,7 @@ object Local {
     fun graba(nombre: String, o: JSONObject) {
         runCatching {
             val f = archivo(nombre); val tmp = File(f.parentFile, f.name + ".tmp")
-            tmp.writeText(o.toString()); if (!tmp.renameTo(f)) { f.writeText(o.toString()); tmp.delete() }
+            tmp.writeText(o.toString()); if (!com.gonzalo.familia.pc.Sitio.sustituye(tmp, f)) { f.writeText(o.toString()); tmp.delete() }
         }
     }
 }

@@ -91,11 +91,25 @@ object EscribirMezcla {
     private val PIEZA = Regex("\\s+|[\\p{L}\\p{N}]+|[^\\s\\p{L}\\p{N}]")
     private fun piezas(s: String): List<String> = PIEZA.findAll(s).map { it.value }.toList()
 
-    /** Un mismo párrafo cambiado en los dos: se junta por palabras si los cambios no se tocan (si no, null). */
+    private val PALABRA = Regex("[\\p{L}\\p{N}]+")
+    /** Cuánto de [base] sigue en [otro]: la parte de sus palabras que conserva, en orden (0–1). */
+    private fun conserva(base: List<String>, otro: List<String>): Double {
+        val pb = base.filter { PALABRA.matches(it) }; if (pb.isEmpty()) return 1.0
+        return comunes(pb, otro.filter { PALABRA.matches(it) }).size.toDouble() / pb.size
+    }
+
+    /**
+     * Un mismo párrafo cambiado en los dos: se junta por palabras si los cambios no se tocan (si no, null). Y solo si los dos siguen
+     * siendo el párrafo de antes retocado (cada uno conserva al menos el 60 % de sus palabras): si uno lo reescribió entero, las palabras
+     * sueltas que coinciden («la», «su», «en») hacían de anclas y el retoque del otro se incrustaba en la frase nueva: una frase que no
+     * había escrito nadie, y sin avisar. Ahora eso es un choque (manda el más nuevo y el otro se guarda aparte).
+     */
     private fun porPalabras(a: String, o: String, t: String): String? {
         if (o == t || o == a) return t
         if (t == a) return o
-        val (p, ch) = junta3(piezas(a), piezas(o), piezas(t), true, lineas = false, ambos = false)
+        val pa = piezas(a); val po = piezas(o); val pt = piezas(t)
+        if (conserva(pa, po) < 0.6 || conserva(pa, pt) < 0.6) return null
+        val (p, ch) = junta3(pa, po, pt, true, lineas = false, ambos = false)
         return if (ch == 0) p.joinToString("") else null
     }
 
@@ -178,6 +192,12 @@ object EscribirMezcla {
                 co == ct -> o
                 ca != null && co == ca -> t
                 ca != null && ct == ca -> o
+                // Sin base, el texto de una escena distinto en los dos lados choca entero (manda el preferido y el otro va a borrador). Antes
+                // se mezclaba contra un texto vacío y, con varios párrafos, «los dos añaden en el mismo sitio» dejaba los de uno seguidos
+                // de los del otro: la escena duplicada, sin avisar, y así subía a la cuenta.
+                base == null && tipo == Escritos.T_ESCENA && k == "texto" && o is String && t is String && o.isNotBlank() && t.isNotBlank() -> {
+                    choques++; chocan += k; if (prefiereNuestro) o else t
+                }
                 k in TEXTOS && (o is String || o == null) && (t is String || t == null) -> {
                     // En una escena, el texto que choca se guarda aparte (borrador); en lo demás se quedan los dos trozos
                     val m = texto(if (a is String) a else "", o as? String ?: "", t as? String ?: "", prefiereNuestro, ambos = !(tipo == Escritos.T_ESCENA && k == "texto"))
