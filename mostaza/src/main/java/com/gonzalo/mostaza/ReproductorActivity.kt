@@ -303,6 +303,14 @@ class ReproductorActivity : ComponentActivity() {
         estado.fuente = e.elegida.analisis.resumen().ifBlank { e.elegida.addon }
         estado.cargando = true; estado.aviso = null; estado.corte = null; estado.siguiente = null; estado.cuentaAtras = -1
         listo = false; noCambiar = false; cortes.clear(); cargandoDesde = 0L; arrancaDesde = SystemClock.elapsedRealtime(); lentoDesde = 0L; subsDecididos = false; avisadoEntrada = false; avisoDelDebrid = false
+        // Lo de antes se suelta YA (otra fuente, el episodio anterior): seguía sonando hasta que arrancaba lo nuevo, y su posición (el final
+        // del episodio anterior) era la que se apuntaba para el NUEVO si salías mientras cargaba: quedaba «visto» sin haberlo visto.
+        player?.let { viejo -> viejo.removeListener(oyente); viejo.release() }; player = null; vista?.player = null
+        vlc?.libera(); vlc = null; conVlc.value = false
+        principal.removeCallbacks(pulso)
+        estado.pos = 0L; estado.dur = 0L
+        // (la pantalla, encendida desde ya: preparando un torrent o cargando, el móvil se bloqueaba solo y eso es «salir»)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val v = visionado
         visionado = if (v != null && v.breve.id == e.breve.id && e.video != null && v.videoId != e.video.id) v.siguiente(e.video, e.meta)
             else Visionado(applicationContext, e.breve, e.meta, e.video, previo = e.previo, pendiente = e.pendiente)
@@ -388,7 +396,8 @@ class ReproductorActivity : ComponentActivity() {
         if (lower.endsWith(".m3u8")) item.setMimeType(MimeTypes.APPLICATION_M3U8) else if (lower.endsWith(".mpd")) item.setMimeType(MimeTypes.APPLICATION_MPD)
         p.setMediaItem(item.build(), desde)
         // (probando fuentes: no empieza hasta ver sus pistas, para no ver un trozo en otro idioma)
-        p.prepare(); p.playWhenReady = !tanteando
+        // (si saliste de la app mientras se preparaba, no empieza a sonar por detrás: se queda en pausa hasta que vuelvas)
+        p.prepare(); p.playWhenReady = !tanteando && !parado
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
@@ -624,17 +633,17 @@ class ReproductorActivity : ComponentActivity() {
         if (audios.isNotEmpty()) MemoriaPistas.apunta(applicationContext, Elector.clave(encargo.elegida.fuente), v)
         decidePistas(tracks, prefs)
         val t = tanteo
-        if (t == null || t.terminado || audios.isEmpty()) { player?.playWhenReady = true; return }
+        if (t == null || t.terminado || audios.isEmpty()) { player?.playWhenReady = !parado; return }
         haz(t.tras(encargo.elegida, v, SystemClock.elapsedRealtime()))
     }
 
     /** Lo que ha decidido el [Tanteo]. */
     private fun haz(d: Decision) {
         when (d) {
-            is Decision.SeQueda -> { estado.mensaje = null; player?.playWhenReady = true; d.mensaje?.let { muestra(it, 7_000L) } }
+            is Decision.SeQueda -> { estado.mensaje = null; player?.playWhenReady = !parado; d.mensaje?.let { muestra(it, 7_000L) } }
             is Decision.Prueba -> { estado.mensaje = d.mensaje; pruebaOtra(d.candidata) }
             is Decision.Vuelve -> { pruebaOtra(d.candidata); muestra(d.mensaje, 8_000L) }
-            Decision.Nada -> { estado.mensaje = null; player?.playWhenReady = true }
+            Decision.Nada -> { estado.mensaje = null; player?.playWhenReady = !parado }
         }
     }
 
@@ -703,7 +712,8 @@ class ReproductorActivity : ComponentActivity() {
     private fun salta(seg: Int) {
         ultimaInteraccion = SystemClock.elapsedRealtime()
         vlc?.let { v -> v.ve((v.posicion + seg * 1000L).coerceIn(0L, v.duracion.takeIf { it > 0 } ?: Long.MAX_VALUE)); visionado?.sesion?.salto(); return }
-        player?.let { it.seekTo((it.currentPosition + seg * 1000L).coerceIn(0L, it.duration.coerceAtLeast(0L))) }
+        // (con la duración aún sin saber —cargando—, no se salta: antes el tope era 0 y el salto volvía al principio)
+        player?.let { if (it.duration > 0) it.seekTo((it.currentPosition + seg * 1000L).coerceIn(0L, it.duration)) }
     }
 
     private fun eligeAudio() {
@@ -757,9 +767,12 @@ class ReproductorActivity : ComponentActivity() {
         // La eliges tú: se acabó probar solas
         tanteo?.cancela(); tanteo = null; estado.mensaje = null
         val pos = posAhora
-        visionado?.guarda(pos, estado.dur, forzar = true)
+        // (solo si la fuente de ahora llegó a cargarse: si falló antes, no hay posición que apuntar y un 0 borraría por dónde ibas)
+        if (listo) {
+            visionado?.guarda(pos, estado.dur, forzar = true)
+            Reanudar.pon(applicationContext, visionado?.videoId ?: encargo.breve.id, pos, estado.dur)
+        }
         cierraTorrent()
-        Reanudar.pon(applicationContext, visionado?.videoId ?: encargo.breve.id, pos, estado.dur)
         val v = visionado
         visionado = null   // (la misma sesión sigue con la otra fuente: lo visto y lo que falta por apuntar pasan al nuevo)
         abre(Encargo(encargo.breve, encargo.meta, encargo.video, c, encargo.candidatas, v?.sesion?.vistoMs ?: 0L, v?.takeIf { !it.enCuenta }?.pendiente().orEmpty()))
@@ -801,6 +814,8 @@ class ReproductorActivity : ComponentActivity() {
         val v = encargo.video ?: return null
         val eps = m.videos.filter { it.temporada > 0 }.sortedWith(compareBy({ it.temporada }, { it.episodio }))
         val i = eps.indexOfFirst { it.id == v.id }
+        // (un especial —temporada 0— no está en la lista: antes «Siguiente» ponía el T1·E1 y la serie empezaba desde el principio)
+        if (i < 0) return null
         return eps.getOrNull(i + 1)?.takeIf { it.estrenado() }
     }
 
@@ -812,6 +827,8 @@ class ReproductorActivity : ComponentActivity() {
         val cuenta = object : Runnable {
             override fun run() {
                 if (estado.cuentaAtras < 0) return
+                // (con la app detrás o la pantalla apagada, la cuenta atrás espera: el episodio siguiente no empieza a sonar solo)
+                if (parado) { principal.postDelayed(this, 1_000L); return }
                 if (estado.cuentaAtras == 0) { siguienteYa(); return }
                 estado.cuentaAtras--; principal.postDelayed(this, 1_000L)
             }

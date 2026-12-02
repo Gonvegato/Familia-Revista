@@ -97,13 +97,15 @@ class Visionado(
 
     /** Apunta dónde vas: aquí siempre; en la cuenta, solo si toca (ver arriba). */
     fun guarda(pos: Long = ultimaPos, dur: Long = ultimaDur, forzar: Boolean = false) {
-        ultimaPos = pos; if (dur > 0) ultimaDur = dur
-        ctx?.let { Reanudar.pon(it, videoId, pos, dur, ahora()) }
+        // Sin posición ni duración (se salió antes de que cargara nada, o la fuente no llegó a abrirse): no hay nada que apuntar. Antes se
+        // escribía un 0 y el punto por donde ibas se perdía, aquí y en la cuenta (en todos los dispositivos).
+        val sinDatos = pos <= 0L && dur <= 0L
+        if (!sinDatos) { ultimaPos = pos; if (dur > 0) ultimaDur = dur; ctx?.let { Reanudar.pon(it, videoId, pos, dur, ahora()) } }
         if (!enCuenta) return
         if (!forzar && ahora() - guardadoEn < 1_000L) return
         guardadoEn = ahora()
         val t = Biblioteca.por(breve.id) ?: run { enCuenta = false; return }
-        Biblioteca.ponPosicion(t, video, pos, dur, ahora())
+        if (!sinDatos) Biblioteca.ponPosicion(t, video, pos, dur, ahora())
         val sesiones = if (!sesionContada && sesion.vistoMs > 0) 1 else 0
         if (porDia.isNotEmpty() || sesiones > 0) {
             Biblioteca.sumaTiempo(t, porDia.toMap(), sesiones)
@@ -146,13 +148,23 @@ object Reanudar {
     fun desde(c: Context, video: String): Long {
         val cuenta = Biblioteca.progreso(video)
         val aqui = de(c, video)
-        val (pos, dur) = when {
-            cuenta != null && (aqui == null || cuenta.ultima >= aqui.third) -> cuenta.pos to cuenta.dur
-            aqui != null -> aqui.first to aqui.second
+        val (pos, dur, cuando) = when {
+            cuenta != null && (aqui == null || cuenta.ultima >= aqui.third) -> Triple(cuenta.pos, cuenta.dur, cuenta.ultima)
+            aqui != null -> aqui
             else -> return 0L
         }
+        return desdeDonde(pos, dur, cuando, System.currentTimeMillis())
+    }
+
+    /**
+     * Desde dónde seguir, sabido por dónde ibas ([pos] de [dur], apuntado en [cuando]): al principio si apenas habías empezado o si ya
+     * estaba en los últimos momentos; y, si ya contaba como visto (el 90 %: los créditos) y lo dejaste hace más de medio día, también
+     * desde el principio: eso es «volver a verlo», no seguir (antes arrancaba en los créditos). El mismo día sí sigue donde estaba.
+     */
+    fun desdeDonde(pos: Long, dur: Long, cuando: Long, ahora: Long): Long {
         if (pos < 30_000L) return 0L
         if (dur > 0 && pos >= dur * 0.97) return 0L
+        if (dur > 0 && pos >= dur * Biblioteca.VISTO && ahora - cuando > 12 * 3_600_000L) return 0L
         return pos
     }
 }

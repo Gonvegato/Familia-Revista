@@ -202,4 +202,35 @@ class ReglasTest : ConCuenta() {
         sincroniza()
         assertEquals(0L, otro.coleccion("titulos").nodo("tmdb:550")!!.entero(Nodo.B))
     }
+
+    @Test fun salirAntesDeQueCargueNoBorraPorDondeIbas() {
+        // Vista hasta la 1 h 05 (ya en la biblioteca)
+        Biblioteca.anade(peli, metaPeli)
+        val v = visionado()
+        val pos = ve(v, 2 * 60_000L, 63 * 60_000L)
+        v.termina(pos, dur)
+        assertEquals(65 * 60_000L, pos)
+        assertEquals(65 * 60_000L, Biblioteca.progreso(peli.id)!!.pos)
+        assertEquals(65 * 60_000L, Reanudar.desde(ctx, peli.id))
+        // Otro día: «Seguir viendo», tarda en cargar y se sale antes de que haya reproductor (posición y duración, 0)
+        reloj += 3_600_000L
+        val otro = visionado()
+        otro.termina(0L, 0L)
+        assertEquals("la cuenta sigue con la 1 h 05", 65 * 60_000L, Biblioteca.progreso(peli.id)!!.pos)
+        assertEquals("y aquí también", 65 * 60_000L, Reanudar.desde(ctx, peli.id))
+        // (y «probar otra fuente» tras un fallo de arranque: lo mismo)
+        visionado().guarda(0L, 0L, forzar = true)
+        assertEquals(65 * 60_000L, Biblioteca.progreso(peli.id)!!.pos)
+    }
+
+    @Test fun volverAVerAlgoVistoEmpiezaDesdeElPrincipioPeroElMismoDiaSigue() {
+        val ahora = 1_000_000_000L
+        // Cortada en los créditos (93 %): ya cuenta como vista
+        val pos = (dur * 0.93).toLong()
+        assertEquals("el mismo día sigue donde estaba", pos, Reanudar.desdeDonde(pos, dur, ahora - 3_600_000L, ahora))
+        assertEquals("semanas después, desde el principio", 0L, Reanudar.desdeDonde(pos, dur, ahora - 20 * 86_400_000L, ahora))
+        // A medias: siempre sigue; al final del todo o recién empezada: desde el principio
+        assertEquals(40 * 60_000L, Reanudar.desdeDonde(40 * 60_000L, dur, ahora - 20 * 86_400_000L, ahora))
+        assertEquals(0L, Reanudar.desdeDonde((dur * 0.98).toLong(), dur, ahora, ahora)); assertEquals(0L, Reanudar.desdeDonde(20_000L, dur, ahora, ahora))
+    }
 }

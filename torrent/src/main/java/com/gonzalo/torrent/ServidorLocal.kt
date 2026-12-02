@@ -175,7 +175,8 @@ internal class ServidorLocal(
     override fun close() {
         cerrado = true
         runCatching { escucha.close() }
-        for (s in abiertas.toList()) cierra(s)
+        // (toTypedArray y no toList: con una sola conexión que se cierra justo ahora, toList lanzaba NoSuchElementException al cerrar)
+        for (s in abiertas.toTypedArray()) cierra(s)
         hilos.shutdownNow()
         runCatching { aceptador.join(2000) }
         runCatching { hilos.awaitTermination(2, TimeUnit.SECONDS) }
