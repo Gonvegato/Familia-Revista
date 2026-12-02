@@ -77,7 +77,8 @@ class SagaBook(val id: Long, val name: String, val cover: String, val creator: S
     val read: Boolean get() = game != null && (play == null || play.status != 1)
     val reading: Boolean get() = play?.status == 1
     val dropped: Boolean get() = game == null && play?.status == 2
-    val score: Int? get() = game?.general
+    /** La nota; null si está en curso o terminado sin valorar (que no es un 0 en la media de la saga). */
+    val score: Int? get() = game?.takeIf { !Hermanas.sinValorar(it) }?.general
 }
 
 /** Lo de la saga en su orden (lo que ya no está en la app se salta). */

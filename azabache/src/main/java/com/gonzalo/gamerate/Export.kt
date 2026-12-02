@@ -185,7 +185,8 @@ object Export {
      */
     suspend fun renderYear(ctx: Context, kind: Kind, all: List<Game>, year: Int, name: String): Bitmap = withContext(Dispatchers.Default) {
         fonts(ctx)
-        val games = all.filter { it.end > 0L && java.time.LocalDate.ofEpochDay(it.end).year == year }
+        // (solo lo valorado: lo terminado sin nota no es un 0 en la media ni puede ser «lo mejor»)
+        val games = all.filter { it.end > 0L && java.time.LocalDate.ofEpochDay(it.end).year == year && !Hermanas.sinValorar(it) }
         val top = games.sortedByDescending { it.general }.take(3)
         val covers = top.map { load(ctx, it.cover) }
         val H = 1920

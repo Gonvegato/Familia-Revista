@@ -70,6 +70,9 @@ object DriveBackup {
     suspend fun save(ctx: Context, store: Store): Boolean = withContext(Dispatchers.IO) {
         val u = store.driveUri
         if (u.isBlank()) return@withContext false
+        // Fuera de la cuenta no hay nada que copiar (lo tuyo está en la cuenta): antes, al cerrar sesión, la copia buena de Drive se
+        // sobrescribía con una exportación vacía.
+        if (store.accUid.isBlank()) return@withContext false
         val bytes = store.exportAll().toByteArray(Charsets.UTF_8)
         val uri = Uri.parse(u)
         var err = ""

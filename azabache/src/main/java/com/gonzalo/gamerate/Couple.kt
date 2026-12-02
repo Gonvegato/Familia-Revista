@@ -374,7 +374,8 @@ object Couple {
                 val key = "g${k.id}:${g.id}"
                 val old = prev.optString(key, "")
                 if (old.isEmpty()) {
-                    out.add("$n ha valorado ${g.name} con un ${g.general}")
+                    // (lo que su Lyra u Orion dio por terminado sin nota no es «un 0»)
+                    out.add(if (Hermanas.sinValorar(g)) "$n ha terminado ${g.name}" else "$n ha valorado ${g.name} con un ${g.general}")
                 } else if (old != now.optString(key)) {
                     val oldNote = old.substringBefore("|").toIntOrNull() ?: -1
                     val oldLen = old.substringAfter("|").toIntOrNull() ?: 0
@@ -782,8 +783,13 @@ fun CoupleSettings(store: Store, onPartner: (Partner?) -> Unit, onRestored: () -
                     }
                 }
             }
-            MagLink("Cerrar sesión", "Tus datos siguen en este dispositivo") {
+            // (dos toques; y el texto dice lo que pasa: lo de la cuenta deja de verse aquí hasta volver a entrar, y lo que esté sin subir se sube antes)
+            var seguroSalir by remember { mutableStateOf(false) }
+            androidx.compose.runtime.LaunchedEffect(seguroSalir) { if (seguroSalir) { kotlinx.coroutines.delay(5_000); seguroSalir = false } }
+            MagLink(if (seguroSalir) "Toca otra vez para cerrar sesión" else "Cerrar sesión", com.gonzalo.familia.LaFamilia.avisoSalir("Polaris")) {
                 if (busy) return@MagLink
+                if (!seguroSalir) { seguroSalir = true; return@MagLink }
+                seguroSalir = false
                 Account.signOut(store)
                 signed = false
                 info = null

@@ -138,8 +138,12 @@ fun Entry.withScores(v: List<Int>) = copy(general = v[0], gfx = v[1], story = v[
  * Al editar los criterios de una categoría, cada nota sigue a su criterio.
  * slots: de qué casilla antigua (0..3) viene cada criterio nuevo; -1 = criterio nuevo (empieza en 50).
  */
-fun remapScores(v: List<Int>, slots: List<Int>): List<Int> =
-    (listOf(v[0]) + slots.map { s -> if (s in 0..3) v[s + 1] else 50 }).let { it + List(5 - it.size) { 50 } }.take(5)
+fun remapScores(v: List<Int>, slots: List<Int>): List<Int> {
+    // Lo que está sin valorar (las cinco a 0) sigue sin valorar: antes los criterios nuevos se rellenaban con 50 y la ficha pasaba a
+    // «valorada con 0» (general 0, criterios 50), aquí y en la cuenta.
+    if (v.all { it == 0 }) return List(5) { 0 }
+    return (listOf(v[0]) + slots.map { s -> if (s in 0..3) v[s + 1] else 50 }).let { it + List(5 - it.size) { 50 } }.take(5)
+}
 
 /** Id de una ficha de categoría propia: sale del nombre, así coincide en tu móvil y en el de tu pareja. */
 fun customItemId(name: String): Long {

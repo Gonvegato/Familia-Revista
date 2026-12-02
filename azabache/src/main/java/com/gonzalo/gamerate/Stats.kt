@@ -242,7 +242,8 @@ fun StatsScreen(
     val showPartner = Mode.calP
     val useP = showPartner && partner != null
     val pName = partner?.name ?: ""
-    val g = if (useP) partner!!.games else games
+    // (de tu pareja, también solo lo valorado: lo que terminó sin nota contaba como un 0 en su media y en «Vosotros dos»)
+    val g = if (useP) partner!!.games.filter { !Hermanas.sinValorar(it) } else games
     val p = if (useP) partner!!.plays else plays
     val thisYear = LocalDate.now().year
     val years = remember(g) {
