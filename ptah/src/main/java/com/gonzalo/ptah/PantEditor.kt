@@ -306,7 +306,7 @@ class AlFijar : android.content.BroadcastReceiver() {
         /** El diseño pedido hace un momento (si el lanzador abre también el selector al ponerlo, ya sabe cuál es). */
         fun pendiente(ctx: android.content.Context): String? {
             val p = p(ctx)
-            return p.getString("fijar", null)?.takeIf { System.currentTimeMillis() - p.getLong("fijar_t", 0L) < 5 * 60_000L }
+            return p.getString("fijar", null)?.takeIf { System.currentTimeMillis() - p.getLong("fijar_t", 0L) < 60_000L }
         }
         fun pendiente(ctx: android.content.Context, d: String?) { p(ctx).edit().putString("fijar", d).putLong("fijar_t", System.currentTimeMillis()).apply() }
 

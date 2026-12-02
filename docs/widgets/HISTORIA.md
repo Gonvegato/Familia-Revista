@@ -5,6 +5,11 @@ fotos, del tamaño que quieras y con tus colores y tus letras. Solo Android. Paq
 widgets que tienes puestos siguen ahí). Icono: una rejilla de cuatro piezas sobre casi negro (`herramientas/apartes/iconos.py`).
 **No es de la familia** desde la 0.6.0 (antes se llamaba Ptah): sin cuenta, sin revista; todo se guarda en el móvil.
 
+## 1.0.1 (Vega)
+
+- «Ponerlo en la pantalla de inicio» y cancelar ya no cambia el siguiente widget que reconfigures: la orden pendiente solo vale para un
+  widget nuevo, y dura un minuto.
+
 ## 0.6.0
 
 - **Fuera de la familia y con otro nombre: Widgets** (antes Ptah). Sin la cuenta, sin entrar con las demás, sin las hermanas, sin «Colores de

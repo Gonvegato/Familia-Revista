@@ -8,6 +8,11 @@ siempre: se instala encima). Icono: un bocadillo blanco con un balón, sobre neg
 ## 0.17.1
 
 - «Escribiendo…», «Firmando…» y los demás ya no se quedan para siempre si cambias de pestaña o sales mientras contesta.
+- «Una temporada histórica» se anuncia una vez por temporada: rondando 1,2 goles por partido se repetía cada pocas jornadas, con su
+  salto de fama y su lluvia de ofertas.
+- Las carreras, más a salvo: se guarda una copia del estado anterior, y si el archivo no se puede leer (un apagón al guardar) se aparta y
+  se sigue con la copia en vez de empezar en blanco y pisarlo.
+- «Póker número 3» cuando era el primero: los pókers se cuentan aparte. Y al borrar una carrera ya no dice «en todos tus dispositivos».
 
 ## 0.17.0
 

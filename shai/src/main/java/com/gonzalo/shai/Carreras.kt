@@ -30,8 +30,19 @@ class AlmacenMemoria : Almacen {
  */
 class AlmacenArchivo(private val archivo: File) : Almacen {
     private val datos = HashMap<String, Map<String, Any?>>()
+    /** El de antes del último guardado: si el archivo se estropea (un apagón justo al guardar), al abrir se usa este. */
+    private val copia = File(archivo.path + ".bak")
     init {
-        runCatching { Json.lee(archivo.readText()).comoMapa().forEach { (k, v) -> datos[k] = v.comoMapa() } }
+        fun lee(f: File): Map<String, Map<String, Any?>>? =
+            if (!f.isFile || f.length() == 0L) null else runCatching { Json.lee(f.readText()).comoMapa().mapValues { it.value.comoMapa() } }.getOrNull()
+        val bueno = lee(archivo)
+        if (bueno != null) datos.putAll(bueno)
+        else {
+            // Existe y no se puede leer: se aparta en vez de pisarlo con el primer guardado (antes se arrancaba en blanco y adiós a todas
+            // las carreras), y se sigue con la copia anterior si la hay.
+            if (archivo.isFile && archivo.length() > 0L) runCatching { archivo.copyTo(File(archivo.path + ".roto-" + System.currentTimeMillis()), overwrite = true) }
+            lee(copia)?.let { datos.putAll(it) }
+        }
     }
     @Synchronized override fun nodos(): Map<String, Map<String, Any?>> = HashMap(datos)
     @Synchronized override fun nodo(ref: String): Map<String, Any?>? = datos[ref]
@@ -42,8 +53,10 @@ class AlmacenArchivo(private val archivo: File) : Almacen {
         runCatching {
             archivo.parentFile?.mkdirs()
             val tmp = File(archivo.path + ".nuevo")
-            tmp.writeText(Json.escribe(datos))
-            if (!tmp.renameTo(archivo)) { archivo.delete(); tmp.renameTo(archivo) }
+            // (hasta el disco antes de cambiarle el nombre: sin esto, tras un apagón el archivo «nuevo» podía quedar vacío)
+            java.io.FileOutputStream(tmp).use { o -> o.write(Json.escribe(datos).toByteArray()); o.fd.sync() }
+            if (archivo.isFile && archivo.length() > 0L) runCatching { java.nio.file.Files.move(archivo.toPath(), copia.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
+            java.nio.file.Files.move(tmp.toPath(), archivo.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
         }
     }
 }
@@ -64,7 +77,7 @@ object Carreras {
     @Volatile var real: Almacen = almacen
 
     /** Al arrancar: las carreras de este móvil. */
-    fun abre(c: android.content.Context) {
+    @Synchronized fun abre(c: android.content.Context) {
         if (real is AlmacenArchivo) return
         val a = AlmacenArchivo(File(c.filesDir, "carreras.json"))
         real = a

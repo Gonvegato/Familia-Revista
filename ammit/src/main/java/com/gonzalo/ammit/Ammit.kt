@@ -50,6 +50,13 @@ object Ammit {
         PROPIO, "com.android.systemui", "android",
         "com.android.permissioncontroller", "com.google.android.permissioncontroller",
         "com.android.packageinstaller", "com.google.android.packageinstaller",
+        // Desde Android 14, «compartir» y «abrir con» ya no son de «android», y el selector de archivos y el de fotos son apps aparte:
+        // sin ellos, «Añadir un libro» en Lyra o «Exportar» en Nova acababan en el juicio antes de poder elegir nada. (Lo que elijas
+        // abrir desde ahí, si no es de la familia, se juzga igual.)
+        "com.android.intentresolver",
+        "com.android.documentsui", "com.google.android.documentsui",
+        "com.android.providers.media.module", "com.google.android.providers.media.module",
+        "com.android.credentialmanager",
     )
 
     /** ¿Pasa el juicio? (la familia, lo de [SIEMPRE] y los teclados que tengas). */

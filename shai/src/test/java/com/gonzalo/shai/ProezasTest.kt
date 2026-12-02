@@ -43,6 +43,20 @@ class ProezasTest {
         assertEquals(Proeza.SURREAL, Proezas.deTemporada(Rol.JUGADOR, List(15) { p(2) }))
     }
 
+    /** Rondando 1,2 goles por partido, el escalón se descruza y se vuelve a cruzar: la temporada «histórica» se anuncia UNA vez. */
+    @Test fun laTemporadaNoVuelveADispararAlVolverACruzar() {
+        val u = Ejemplo.universo()
+        val hasta12 = List(11) { p(1) } + p(4, rival = "Sevilla FC")            // 15 en 12 (1,25): histórica
+        val hasta13 = hasta12 + p(0, rival = "Villarreal CF")                   // 15 en 13 (1,15): deja de serlo
+        assertEquals(Proeza.NINGUNA, Proezas.deTemporada(Rol.JUGADOR, hasta13))
+        val l = Proezas.lee(u, p(2, rival = "Real Betis"), hasta13)             // 17 en 14 (1,21): otra vez histórica
+        assertEquals(Proeza.HISTORICA, l.temporada); assertFalse("ya lo fue esta temporada", l.temporadaNueva); assertEquals(Proeza.NINGUNA, l.dispara)
+        // Pero pasar a «de otro planeta» sí es nuevo
+        val hasta15 = hasta13 + p(2, rival = "Real Betis")
+        val l2 = Proezas.lee(u, p(7, rival = "Valencia CF"), hasta15)           // 24 en 15 (1,6)
+        assertEquals(Proeza.SURREAL, l2.temporada); assertTrue(l2.temporadaNueva)
+    }
+
     @Test fun sieteGolesYElMundoPierdeLaCabeza() {
         val (u0, _) = Motor.crea(Ejemplo.universo().let { it.copy(personaje = it.personaje.copy(edad = 24)) })
         Carreras.guarda(Carreras.de(u0.id)!!.let { it.copy(fuera = it.fuera + (Fuera.FAMA to 30), valor = 15_000_000) })

@@ -24,7 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-const val VERSION = "1.0.0"
+const val VERSION = "1.0.1"
 
 /** «Ajustes»: Estilo (el de serie de tus widgets) · General · Actualizar. Todo se guarda en este móvil. */
 @Composable

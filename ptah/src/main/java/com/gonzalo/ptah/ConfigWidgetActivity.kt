@@ -24,7 +24,10 @@ class ConfigWidgetActivity : ComponentActivity() {
         if (id == AppWidgetManager.INVALID_APPWIDGET_ID) { finish(); return }
         iniciar(this)
         // Si viene de «Ponerlo en la pantalla de inicio» (y el lanzador abre esto igualmente), ya se sabe qué diseño va
-        AlFijar.pendiente(this)?.let { d -> Disenos.de(this, d)?.let { AlFijar.pendiente(this, null); elige(id, it); return } }
+        // Solo para un widget que aún no tiene diseño: si cancelabas el cuadro del lanzador, la orden se quedaba viva y el siguiente widget
+        // que reconfigurases (tu widget del tiempo, por ejemplo) pasaba a ser ese diseño sin enseñar ninguna lista.
+        val nuevo = Widgets.disenoDe(this, id) == null && intent?.getBooleanExtra(EXTRA_CAMBIAR, false) != true
+        AlFijar.pendiente(this)?.let { d -> if (nuevo) Disenos.de(this, d)?.let { AlFijar.pendiente(this, null); elige(id, it); return } else AlFijar.pendiente(this, null) }
         setContent {
             WidgetsTheme {
                 BarrasDelSistema(this)

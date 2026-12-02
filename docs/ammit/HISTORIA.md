@@ -4,6 +4,12 @@ La devoradora del juicio de Osiris: en la Sala de las Dos Verdades, Anubis pesab
 apuntaba el resultado y, si el corazón pesaba más, Ammit se lo comía. Aquí guarda la puerta de la tablet: encendida, solo pasan las apps de
 la familia (Jonsu, Bastet, Seshat, Thot, Hathor y Nut).
 
+## 1.0.3 (Eclipse) — la revisión
+
+- Con Android 14 o 15, elegir un archivo, una foto o con qué compartir desde una app de la familia ya no acaba en el juicio («Añadir un
+  libro» en Lyra, «Exportar» en Nova): esos selectores son ahora apps aparte del sistema y no estaban entre lo que siempre pasa.
+- Con Eclipse encendido no se puede salir de la cuenta (sin ella no ve tu progreso y no hay forma de que te suelte); apagado, pide dos toques.
+
 ## 0.9.1 — el widget, sin pantalla negra
 
 - Tocar el widget ya no abre ninguna pantalla de Ammit (aunque fuera invisible, Android enseñaba un momento su pantalla negra de arranque):

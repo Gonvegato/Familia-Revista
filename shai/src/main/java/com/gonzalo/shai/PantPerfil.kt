@@ -239,7 +239,7 @@ fun TabPerfil(u: Universo, alBorrada: () -> Unit, alChat: (String) -> Unit = {})
     }
     if (borrar) AlertDialog(onDismissRequest = { borrar = false }, containerColor = Paper, shape = esquina(4.dp),
         title = { Text("¿Borrar la carrera de ${u.nombre}?", color = Charcoal, fontFamily = Display, fontWeight = FontWeight.Bold) },
-        text = { Text("Se borra con sus partidos, su prensa y sus mensajes, en todos tus dispositivos. No tiene vuelta atrás.", color = Muted, fontFamily = Body) },
+        text = { Text("Se borra con sus partidos, su prensa y sus mensajes. Solo está en este móvil: no tiene vuelta atrás.", color = Muted, fontFamily = Body) },
         confirmButton = { TextButton({ borrar = false; Carreras.borra(u.id); Fotos.borra(ctx, u.id); alBorrada() }) { Text("BORRAR", color = Acento, fontFamily = Body, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp) } },
         dismissButton = { TextButton({ borrar = false }) { Text("NO", color = Charcoal, fontFamily = Body, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp) } })
 }

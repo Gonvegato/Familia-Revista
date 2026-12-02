@@ -82,8 +82,12 @@ object Proezas {
         val i = deTemp.indexOfLast { it == p }
         val antes = if (i >= 0) deTemp.filterIndexed { j, _ -> j != i } else deTemp
         val con = antes + p
-        val t0 = deTemporada(u.modo, antes); val t1 = deTemporada(u.modo, con)
-        return Lectura(dePartido(u.modo, p), t1, t1.ordinal > t0.ordinal)
+        val t1 = deTemporada(u.modo, con)
+        // «Acaba de cruzar» = la temporada llega a un escalón en el que no había estado NUNCA. Mirando solo el partido anterior, el escalón
+        // por ritmo (1,2 goles por partido) se descruzaba con una jornada sin marcar y se volvía a cruzar con la siguiente: otra vez
+        // «Una temporada histórica», otros +10 de fama y otra lluvia de ofertas, cada pocas jornadas.
+        val masAlto = (1..antes.size).maxOfOrNull { deTemporada(u.modo, antes.take(it)).ordinal } ?: Proeza.NINGUNA.ordinal
+        return Lectura(dePartido(u.modo, p), t1, t1.ordinal > masAlto)
     }
 
     /** La fama tras una proeza: salta (sin el tope de la jornada) y, si es de otro planeta, al menos a estrella. */

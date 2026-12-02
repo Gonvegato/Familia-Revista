@@ -74,8 +74,10 @@ object Hitos {
             }
             if (p.goles >= 3) {
                 val n = ps.count { it.goles >= 3 }
-                val q = if (p.goles >= 4) "Póker" else "Hat-trick"
-                h("hat_$n", if (n == 1) "Primer ${q.lowercase()}" else "$q número $n", "${p.goles} goles ante el ${p.rival}.", precoz(e, 20))
+                // (los pókers se cuentan aparte: tras dos hat-tricks, el primero de cuatro goles salía como «Póker número 3»)
+                val poker = p.goles >= 4
+                val q = if (poker) "Póker" else "Hat-trick"; val nq = if (poker) ps.count { it.goles >= 4 } else n
+                h("hat_$n", if (nq == 1) "Primer ${q.lowercase()}" else "$q número $nq", "${p.goles} goles ante el ${p.rival}.", precoz(e, 20))
             }
             val racha = rachaFinal(ps) { it.goles > 0 }
             RACHA_GOL.firstOrNull { it == racha }?.let { n -> h("racha_gol_${n}_$paso", "$n partidos seguidos marcando", "Encadena $n partidos seguidos con gol.", precoz(e, 20)) }

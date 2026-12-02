@@ -329,8 +329,13 @@ private fun TuCuenta(a: AjustesActivity, t: Tonos) {
         BasicText("Dentro, como ${fam.sesion.usuario}", style = TextStyle(t.tinta, 20.sp, FontWeight.ExtraBold, fontFamily = Diseno.Grotesca))
         BasicText("La misma cuenta que las hermanas. De ella salen tu nube (para actualizarse solo) y tu progreso en Nova y Lyra.",
             style = TextStyle(t.gris, 14.sp, fontFamily = Diseno.Texto, lineHeight = 20.sp))
-        BasicText("Salir de la cuenta en Eclipse", style = TextStyle(t.gris, 13.sp, FontWeight.Bold, fontFamily = Diseno.Texto),
-            modifier = Modifier.padding(top = 8.dp).clickable { runCatching { com.gonzalo.familia.LaFamilia.salir() }; dentro = false })
+        // Con Eclipse encendido no se sale de la cuenta: sin ella no ve lo que escribes o lees y no hay forma de que te suelte
+        // (y si no recordabas la contraseña o no había red, te quedabas sin salida con un solo toque). Apagado, pide dos toques.
+        var seguro by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        if (Ammit.encendida) BasicText("Con Eclipse encendido no se puede salir de la cuenta: sin ella no vería tu progreso y no te soltaría. Apágalo antes.",
+            style = TextStyle(t.gris, 13.sp, fontFamily = Diseno.Texto, lineHeight = 18.sp), modifier = Modifier.padding(top = 8.dp))
+        else BasicText(if (seguro) "Toca otra vez para salir de la cuenta" else "Salir de la cuenta en Eclipse", style = TextStyle(t.gris, 13.sp, FontWeight.Bold, fontFamily = Diseno.Texto),
+            modifier = Modifier.padding(top = 8.dp).clickable { if (!seguro) seguro = true else { runCatching { com.gonzalo.familia.LaFamilia.salir() }; dentro = false } })
     } else {
         BasicText("Entra sola si tienes Polaris u otra hermana con la cuenta (actualizadas). Si no, con tu usuario y tu contraseña:",
             style = TextStyle(t.gris, 14.sp, fontFamily = Diseno.Texto, lineHeight = 20.sp))

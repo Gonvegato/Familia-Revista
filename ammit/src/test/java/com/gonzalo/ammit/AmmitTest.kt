@@ -42,6 +42,9 @@ class AmmitTest {
         listOf("com.instagram.android", "com.google.android.youtube", "com.android.settings", "com.sec.android.app.camera", "com.gonzalo.ptah")
             .forEach { assertFalse(it, Ammit.pasa(it)) }
         assertTrue("el teclado que tengas", Ammit.pasa("com.samsung.android.honeyboard", setOf("com.samsung.android.honeyboard")))
+        // Lo que las apps de la familia abren para elegir un archivo, una foto o con qué compartir (Android 14+)
+        listOf("com.android.intentresolver", "com.google.android.documentsui", "com.android.documentsui", "com.google.android.providers.media.module")
+            .forEach { assertTrue(it, Ammit.pasa(it)) }
     }
 
     @Test fun reconoceSusVersionesEnElKDrive() {
