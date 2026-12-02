@@ -90,7 +90,7 @@ fun AppMostaza(inicial: Pantalla = Pantalla.Portada) {
     LaunchedEffect(Unit) { runCatching { raiz.requestFocus() } }
     Column(Modifier.fillMaxSize().focusRequester(raiz).focusable().onKeyEvent { k ->
         if (k.type != KeyEventType.KeyDown) return@onKeyEvent false
-        val mod = if (Sitio.sistema == Sitio.Sistema.MAC) k.isMetaPressed else k.isCtrlPressed
+        val mod = if (Sitio.sistema == Sitio.Sistema.MAC) k.isMetaPressed else (k.isCtrlPressed && !k.isAltPressed)
         when {
             // (las flechas que no usa nadie, por ejemplo un campo de texto, mueven el foco: como la cruceta del mando)
             k.key == Key.DirectionLeft -> foco.moveFocus(FocusDirection.Left)

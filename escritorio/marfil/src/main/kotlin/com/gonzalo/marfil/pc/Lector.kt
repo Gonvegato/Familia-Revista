@@ -186,8 +186,8 @@ private fun LectorPaginas(l: Libro, f: File, volver: Pantalla, nav: Nav) {
             Key.DirectionUp -> { scope.launch { estado.animateScrollBy(-140f) }; true }
             Key.MoveHome -> { aPagina(0); true }
             Key.MoveEnd -> { aPagina(doc.total - 1); true }
-            else -> if ((k.isCtrlPressed || k.isMetaPressed) && (k.key == Key.Equals || k.key == Key.Plus)) { ancho = (ancho + 120).coerceAtMost(1800); true }
-                else if ((k.isCtrlPressed || k.isMetaPressed) && k.key == Key.Minus) { ancho = (ancho - 120).coerceAtLeast(400); true } else false
+            else -> if (((k.isCtrlPressed && !k.isAltPressed) || k.isMetaPressed) && (k.key == Key.Equals || k.key == Key.Plus)) { ancho = (ancho + 120).coerceAtMost(1800); true }
+                else if (((k.isCtrlPressed && !k.isAltPressed) || k.isMetaPressed) && k.key == Key.Minus) { ancho = (ancho - 120).coerceAtLeast(400); true } else false
         }
     }) {
         BarraLector(l, volver, nav) {

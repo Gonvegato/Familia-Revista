@@ -11,7 +11,7 @@ import java.io.File
 /** Lo de mpv que no necesita mpv: su línea de órdenes, lo que se le manda por el socket, lo que contesta y sus pistas. */
 class MpvTest {
     @Test fun laLineaDeOrdenesNoLlevaNadaSecreto() {
-        val o = Mpv.orden(File("/usr/bin/mpv"), File("/tmp/m/s1.sock"), Mpv.Opciones(audio = Mpv.idiomas("spa"), subs = Mpv.idiomas("spa"), subTam = 125, subFondo = true, pantallaCompleta = false))
+        val o = Mpv.orden(File("/usr/bin/mpv"), "/tmp/m/s1.sock", Mpv.Opciones(audio = Mpv.idiomas("spa"), subs = Mpv.idiomas("spa"), subTam = 125, subFondo = true, pantallaCompleta = false))
         assertEquals("/usr/bin/mpv", o.first())
         assertTrue("--input-ipc-server=/tmp/m/s1.sock" in o)
         // Sin dirección ni cabeceras (van por el socket), sin yt-dlp (le daría la dirección en su línea de órdenes) y sin que mpv guarde nada suyo
@@ -21,8 +21,8 @@ class MpvTest {
         assertTrue("--alang=spa,es" in o); assertTrue("--slang=spa,es" in o)
         assertTrue("--sub-scale=1.25" in o); assertTrue(o.any { it.startsWith("--sub-back-color=") })
         assertFalse("--fs" in o)
-        assertTrue("--fs" in Mpv.orden(File("/usr/bin/mpv"), File("/tmp/s"), Mpv.Opciones(pantallaCompleta = true)))
-        assertTrue("sin idioma de subtítulos, sin --slang", Mpv.orden(File("mpv"), File("s"), Mpv.Opciones(subs = Mpv.idiomas(""))).none { it.startsWith("--slang") })
+        assertTrue("--fs" in Mpv.orden(File("/usr/bin/mpv"), "/tmp/s", Mpv.Opciones(pantallaCompleta = true)))
+        assertTrue("sin idioma de subtítulos, sin --slang", Mpv.orden(File("mpv"), "s", Mpv.Opciones(subs = Mpv.idiomas(""))).none { it.startsWith("--slang") })
     }
 
     @Test fun losIdiomasComoLosEntiendeMpv() {

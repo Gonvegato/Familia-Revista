@@ -228,3 +228,60 @@ jobs:
           name: dmg-mac-publicados
           path: dist-mac/*.dmg
           retention-days: 14
+
+  # Lo mismo en Windows: los instaladores .msi (solo se pueden hacer en Windows), a la misma carpeta «versiones»
+  escritorio-windows:
+    needs: detectar
+    if: needs.detectar.outputs.escritorio == 'si'
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Comprobar secretos de Google Drive
+        id: check
+        env:
+          GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+          GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+          GDRIVE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+        run: |
+          if [ -z "$GDRIVE_CLIENT_ID" ] || [ -z "$GDRIVE_CLIENT_SECRET" ] || [ -z "$GDRIVE_REFRESH_TOKEN" ]; then
+            echo "Faltan secretos de Google Drive en Settings → Secrets → Actions. Se omite la subida."
+            echo "listo=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "listo=si" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-java@v4
+        if: steps.check.outputs.listo == 'si'
+        with: { distribution: temurin, java-version: '21' }
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.check.outputs.listo == 'si'
+      - name: Compilar los .msi de Windows y subir a Google Drive
+        if: steps.check.outputs.listo == 'si'
+        env:
+          GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+          GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+          GDRIVE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+          GDRIVE_CARPETA: ${{ secrets.GDRIVE_CARPETA }}
+        run: |
+          set -e
+          ./gradlew -PsoloEscritorio packageMsi --console=plain
+          mkdir -p dist-windows
+          nombre() { case "$1" in hiedra) echo Orion ;; marfil) echo Lyra ;; cobalto) echo Nova ;; azabache) echo Polaris ;; mostaza) echo Sirius ;; cobre) echo Pulsar ;; *) echo "$(echo ${1:0:1} | tr '[:lower:]' '[:upper:]')${1:1}" ;; esac; }
+          for d in escritorio/*/; do
+            a=$(basename "$d"); [ "$a" = familia ] && continue
+            [ -d "$d/build/compose/binaries/main/msi" ] || continue
+            v=$(grep -m1 '^val version' "$d/build.gradle.kts" | cut -d'"' -f2)
+            A="$(nombre "$a")"
+            cp "$d"/build/compose/binaries/main/msi/*.msi "dist-windows/$A-$v-windows.msi"
+          done
+          ls -la dist-windows
+          python herramientas/gdrive/subir-version.py dist-windows/*.msi
+      - if: steps.check.outputs.listo == 'si'
+        uses: actions/upload-artifact@v4
+        with:
+          name: msi-windows-publicados
+          path: dist-windows/*.msi
+          retention-days: 14

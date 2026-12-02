@@ -1,6 +1,6 @@
-# Las versiones de escritorio (Linux y Mac)
+# Las versiones de escritorio (Linux, Mac y Windows)
 
-**Polaris, Nova, Orion, Lyra, Sirius y Pulsar para Linux y Mac**, en `escritorio/`. Son ventanas a la misma cuenta que las del móvil: todo lo
+**Polaris, Nova, Orion, Lyra, Sirius y Pulsar para Linux, Mac y Windows**, en `escritorio/`. Son ventanas a la misma cuenta que las del móvil: todo lo
 tuyo está en la cuenta (Firebase, el proyecto de siempre) y en el ordenador solo hay una caché para funcionar sin conexión y lo que es
 de ese ordenador (dónde está un archivo, la ventana). Lo que haces en una lo ves al momento en las demás, en el ordenador y en el móvil.
 
@@ -17,20 +17,35 @@ de ese ordenador (dónde está un archivo, la ventana). Lo que haces en una lo v
     `./instalar.sh --quitar` la desinstala (lo tuyo está en la cuenta: no se toca).
   - **Ubuntu, Debian, Mint…**: también vale el `Azabache-1.0.1-linux.deb` (`sudo apt install ./Azabache-1.0.1-linux.deb`), pero así no
     se actualiza sola (la del .deb es del sistema): mejor el .tar.gz.
+- **Windows** (10 y 11, de 64 bits): `Orion-1.5.0-windows.msi` (y las demás). Doble clic y listo: se instala **para tu usuario**
+  (en `%LOCALAPPDATA%\Orion`), sin pedir permiso de administrador, con su acceso en el menú Inicio (grupo «Familia») y en el escritorio.
+  No está firmada (esa firma es de pago): la primera vez Windows puede avisar con «Windows protegió su PC»; pulsa **Más información →
+  Ejecutar de todas formas**. Se desinstala desde Configuración → Aplicaciones (lo tuyo está en la cuenta: no se toca).
+  - **Orion como lanzador del PC**: en Ajustes → Sala y mando, «Abrir Orion al iniciar sesión» la abre sola en la sala (a pantalla
+    completa, con el mando) al encender el PC. Encuentra sola los juegos de **Steam** (por el registro, en cualquier disco), del
+    lanzador de **Epic Games**, de **GOG** (Galaxy o instalador suelto) y de **Heroic**; los emuladores, en sus carpetas de siempre
+    (`C:\RetroArch-Win64`, Archivos de programa, tu carpeta, una carpeta «Emuladores»…) o el que elijas en Ajustes → Emulación; y
+    cualquier programa, acceso directo (.lnk) o guion que añadas. Los juegos de Steam los abre Steam (sus horas las cuenta Steam);
+    los de GOG, emuladores y programas los abre Orion y cuenta el tiempo; los de Epic, mientras ve el juego abierto. Desde la sala
+    se puede suspender y apagar el PC.
+  - Lo que **aún no** hay en Windows: los juegos de la app de Xbox / Game Pass (Microsoft Store) no salen solos (se pueden añadir a
+    mano como programa), ni Lutris (no existe en Windows).
 - **Sirius** y **Pulsar** ven las películas, las series y los canales con **mpv**, que se instala aparte: en CachyOS y Arch `sudo pacman -S mpv` (en Ubuntu o
-  Debian `sudo apt install mpv`); en el Mac `brew install mpv` (con [Homebrew](https://brew.sh)). Si no está, lo dicen.
+  Debian `sudo apt install mpv`); en el Mac `brew install mpv` (con [Homebrew](https://brew.sh)); en Windows se baja de [mpv.io](https://mpv.io) y se descomprime en `C:\mpv` (que quede `C:\mpv\mpv.exe`) o en una carpeta `mpv` de tu usuario. Si no está, lo dicen.
 - **Entrar una vez**: entras en cualquiera de las seis y las demás de ese ordenador entran solas. La contraseña no se guarda: queda
   la sesión, en el llavero del sistema (el Llavero del Mac; en Linux, el Secret Service —GNOME Keyring, KWallet— si hay `secret-tool`, y si
-  no, un archivo que solo lee tu usuario).
+  no, un archivo que solo lee tu usuario; en Windows, un archivo cifrado con la protección de datos de Windows para tu usuario).
 - **Se actualizan solas**: al abrirse y cada 6 horas, cada app mira tu nube (Google Drive `Familia/versiones`, con respaldo en kDrive `Mi carpeta/versiones`: `<App>-<versión>-mac.dmg` /
-  `-linux.tar.gz`); si hay una versión nueva, la baja sin molestar, comprueba su SHA-256 si existe `<archivo>.sha256`, avisa con una banda abajo («lista: se pone sola al cerrar ·
+  `-linux.tar.gz` / `-windows.msi`); si hay una versión nueva, la baja sin molestar, comprueba su SHA-256 si existe `<archivo>.sha256`, avisa con una banda abajo («lista: se pone sola al cerrar ·
   Reiniciar ahora») y se pone sola al cerrar la app. En el Mac el .dmg se monta sin enseñarlo y la app nueva se copia encima, sin la marca de
-  cuarentena (es la misma app que ya abriste: no vuelve a pedir «Abrir igualmente»); en Linux la pone su `instalar.sh`.
+  cuarentena (es la misma app que ya abriste: no vuelve a pedir «Abrir igualmente»); en Linux la pone su `instalar.sh`; en Windows, el
+  instalador pasa en silencio cuando la app ya se ha cerrado (y la vuelve a abrir si pulsaste «Reiniciar ahora»).
   Hace falta tu nube puesta en Polaris (Ajustes → Servicios). Los actualizadores de Android solo cogen `<App>-<versión>.apk`: no se
   confunden.
 
-Los paquetes los hace GitHub (`.github/workflows/escritorio.yml`): las pruebas en Linux contra el emulador de Firebase, los `.deb` y
-`.tar.gz` en Linux y los `.dmg` en un Mac de GitHub (Apple Silicon). Los artefactos de cada ejecución son los paquetes; se suben a Google Drive
+Los paquetes los hace GitHub (`.github/workflows/escritorio.yml`): las pruebas contra el emulador de Firebase y los `.dmg` en un Mac de
+GitHub (Apple Silicon), y en un Windows de GitHub las pruebas propias de Windows, los `.msi` y la comprobación de que cada app arranca
+(el trabajo de Linux está apartado). Al subir de versión, `publicar.yml` los sube solo a Google Drive. Los artefactos de cada ejecución son los paquetes; se suben a Google Drive
 (junto con su `.sha256`) con `herramientas/gdrive/subir-version.py` (o a kDrive con `herramientas/escritorio/subir-escritorio.py`).
 
 ## Qué hace cada una

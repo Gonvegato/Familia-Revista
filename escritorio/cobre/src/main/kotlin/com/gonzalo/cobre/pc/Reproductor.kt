@@ -147,7 +147,8 @@ object Reproductor {
         cliente?.takeIf { !it.cerrado && proceso?.isAlive == true }?.let { return it }
         val mpv = Mpv.busca() ?: return null
         val dir = Mpv.carpetaSocket(Local.dir)
-        val socket = File(dir, "s${ProcessHandle.current().pid()}.sock").also { it.delete() }
+        // (en Linux y en el Mac, un socket en esa carpeta; en Windows, una tubería con nombre: lo que mpv ofrece allí)
+        val socket = com.gonzalo.familia.pc.CanalLocal.direccion(dir, "s${ProcessHandle.current().pid()}").also { if (!com.gonzalo.familia.pc.CanalLocal.esTuberia(it)) File(it).delete() }
         val teclas = File(dir, "teclas.conf").also { runCatching { it.writeText(Mpv.teclas()) } }
         val p = ProcessBuilder(Mpv.orden(mpv, socket, opciones().copy(teclas = teclas.takeIf { it.isFile })))
             .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()

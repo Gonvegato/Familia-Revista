@@ -7,6 +7,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
@@ -26,7 +27,7 @@ object Atajos {
     /** Lo llama la ventana con cada tecla; true si alguien la ha usado. */
     fun maneja(k: KeyEvent): Boolean {
         if (k.type != KeyEventType.KeyDown) return false
-        val esAtras = k.key == Key.Escape || ((k.isMetaPressed || k.isCtrlPressed) && k.key == Key.LeftBracket)
+        val esAtras = k.key == Key.Escape || ((k.isMetaPressed || (k.isCtrlPressed && !k.isAltPressed)) && k.key == Key.LeftBracket)
         if (esAtras) { for (i in atras.indices.reversed()) if (atras[i]()) return true; return false }
         for (i in teclas.indices.reversed()) if (teclas[i](k)) return true
         return false
@@ -38,7 +39,7 @@ object Atajos {
     internal fun quitaTeclas(f: (KeyEvent) -> Boolean) = teclas.remove(f)
 
     /** ⌘ en el Mac, Ctrl en Linux. */
-    fun mando(k: KeyEvent): Boolean = if (System.getProperty("os.name").orEmpty().lowercase().contains("mac")) k.isMetaPressed else k.isCtrlPressed
+    fun mando(k: KeyEvent): Boolean = if (System.getProperty("os.name").orEmpty().lowercase().contains("mac")) k.isMetaPressed else (k.isCtrlPressed && !k.isAltPressed)   // (sin Alt: en Windows AltGr es Ctrl+Alt, y con él se teclean @ # | [ ] en un teclado español)
 }
 
 /** «Atrás» mientras [enabled]: Esc (o ⌘[) llama a [alAtras]. */
@@ -75,6 +76,6 @@ fun androidx.compose.ui.Modifier.atrasConEsc(alAtras: () -> Boolean): androidx.c
     val f by rememberUpdatedState(alAtras)
     androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { raiz.requestFocus() } }
     return this.then(androidx.compose.ui.Modifier.focusRequester(raiz).focusable().onKeyEvent { k ->
-        k.type == KeyEventType.KeyDown && (k.key == Key.Escape || ((k.isMetaPressed || k.isCtrlPressed) && k.key == Key.LeftBracket)) && f()
+        k.type == KeyEventType.KeyDown && (k.key == Key.Escape || ((k.isMetaPressed || (k.isCtrlPressed && !k.isAltPressed)) && k.key == Key.LeftBracket)) && f()
     })
 }

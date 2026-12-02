@@ -108,7 +108,7 @@ fun AppCobre(inicial: Pantalla = Pantalla.Directo, paginaInicial: Int? = null) {
     val mios = AjustesFutbol.equipos().size
     Column(Modifier.fillMaxSize().focusRequester(raiz).focusable().onKeyEvent { k ->
         if (k.type != KeyEventType.KeyDown) return@onKeyEvent false
-        val mod = if (Sitio.sistema == Sitio.Sistema.MAC) k.isMetaPressed else k.isCtrlPressed
+        val mod = if (Sitio.sistema == Sitio.Sistema.MAC) k.isMetaPressed else (k.isCtrlPressed && !k.isAltPressed)
         val e = Reproductor.estado
         when {
             // (las flechas que no usa nadie, por ejemplo un campo de texto, mueven el foco: como la cruceta del mando)

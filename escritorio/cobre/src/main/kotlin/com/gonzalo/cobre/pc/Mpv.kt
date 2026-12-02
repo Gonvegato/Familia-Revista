@@ -45,10 +45,18 @@ object Mpv {
 
     /** Dónde puede estar mpv: lo que diga el PATH y, como las apps del Mac no ven el PATH de la terminal, los sitios de Homebrew y del .app. */
     fun candidatos(sistema: Sitio.Sistema = Sitio.sistema, path: String = System.getenv("PATH").orEmpty(), casa: File = File(System.getProperty("user.home"))): List<File> {
-        val delPath = path.split(File.pathSeparatorChar).filter { it.isNotBlank() }.map { File(it, "mpv") }
-        val fijos = if (sistema == Sitio.Sistema.MAC) listOf(File("/opt/homebrew/bin/mpv"), File("/usr/local/bin/mpv"), File("/Applications/mpv.app/Contents/MacOS/mpv"),
-            File(casa, "Applications/mpv.app/Contents/MacOS/mpv"), File("/opt/local/bin/mpv"))
-            else listOf(File("/usr/bin/mpv"), File("/usr/local/bin/mpv"), File(casa, ".local/bin/mpv"))
+        val exe = if (sistema == Sitio.Sistema.WINDOWS) "mpv.exe" else "mpv"
+        val delPath = path.split(File.pathSeparatorChar).filter { it.isNotBlank() }.map { File(it, exe) }
+        val fijos = when (sistema) {
+            Sitio.Sistema.MAC -> listOf(File("/opt/homebrew/bin/mpv"), File("/usr/local/bin/mpv"), File("/Applications/mpv.app/Contents/MacOS/mpv"),
+                File(casa, "Applications/mpv.app/Contents/MacOS/mpv"), File("/opt/local/bin/mpv"))
+            // Windows: mpv se baja en un .zip y se descomprime donde se quiera; se mira al lado de la app, en las carpetas de programas, en
+            // tu carpeta y donde lo dejan scoop y chocolatey
+            Sitio.Sistema.WINDOWS -> (listOfNotNull(com.gonzalo.familia.pc.Actualizador.instalada()?.let { File(it, "mpv") }) +
+                listOfNotNull(System.getenv("ProgramFiles"), System.getenv("ProgramFiles(x86)"), System.getenv("LOCALAPPDATA"), System.getenv("LOCALAPPDATA")?.let { "$it/Programs" }).map { File(it, "mpv") } +
+                listOf(File("C:/mpv"), File(casa, "mpv"), File(casa, "scoop/shims"), File(casa, "scoop/apps/mpv/current"), File("C:/ProgramData/chocolatey/bin"))).map { File(it, "mpv.exe") }
+            else -> listOf(File("/usr/bin/mpv"), File("/usr/local/bin/mpv"), File(casa, ".local/bin/mpv"))
+        }
         return (delPath + fijos).distinctBy { it.absolutePath }
     }
 
@@ -59,7 +67,9 @@ object Mpv {
     fun busca(): File? { if (ninguno) return null; fijo?.let { return it }; return candidatos().firstOrNull { it.isFile && it.canExecute() } }
 
     /** Cómo se instala aquí (lo que se enseña si no está). */
-    fun comoInstalar(sistema: Sitio.Sistema = Sitio.sistema): String = if (sistema == Sitio.Sistema.MAC)
+    fun comoInstalar(sistema: Sitio.Sistema = Sitio.sistema): String = if (sistema == Sitio.Sistema.WINDOWS)
+        "Pulsar reproduce con mpv. En Windows: bájalo de mpv.io (Installation → Windows), descomprímelo en una carpeta «mpv» en C:\\ (que quede C:\\mpv\\mpv.exe) o en tu carpeta de usuario, y vuelve a pulsar «Reproducir»."
+        else if (sistema == Sitio.Sistema.MAC)
         "Pulsar ve los canales con mpv. En el Mac se instala con Homebrew: abre la Terminal y escribe «brew install mpv» (si no tienes Homebrew, primero brew.sh). Después vuelve a elegir el canal."
         else "Pulsar ve los canales con mpv. En CachyOS y Arch: «sudo pacman -S mpv» en una terminal (en Ubuntu, Debian o Mint: «sudo apt install mpv»; en Fedora: «sudo dnf install mpv»). Después vuelve a elegir el canal."
 
@@ -67,12 +77,12 @@ object Mpv {
      * La línea de órdenes de mpv. Sin la dirección ni las cabeceras (van por el socket). [socket]: dónde escucha su IPC. Lo de los
      * idiomas, las teclas y el título no es secreto.
      */
-    fun orden(mpv: File, socket: File, o: Opciones): List<String> = buildList {
+    fun orden(mpv: File, socket: String, o: Opciones): List<String> = buildList {
         add(mpv.absolutePath)
         add("--idle=yes")                     // se queda abierto entre un canal y otro (y entre episodios)
         add("--force-window=yes")             // con su ventana desde el principio (mientras carga)
         add("--keep-open=no")
-        add("--input-ipc-server=${socket.absolutePath}")
+        add("--input-ipc-server=$socket")
         add("--no-terminal")                  // nada por la salida (ni la dirección, que mpv escribiría al abrirla)
         add("--msg-level=all=no")
         add("--ytdl=no")                      // sin yt-dlp: le daría la dirección en su línea de órdenes
@@ -191,8 +201,8 @@ data class PistaMpv(val id: Int, val tipo: String, val idioma: String, val titul
  * Hablar con un mpv ya abierto por su socket. Las órdenes esperan su respuesta (con un tope); los sucesos van a [alSuceso] en el hilo que
  * lee el socket. Nunca se escribe en ningún registro lo que se manda (lleva la dirección y las cabeceras).
  */
-class ClienteMpv private constructor(private val canal: SocketChannel, private val alSuceso: (MensajeMpv.Suceso) -> Unit) : AutoCloseable {
-    private val salida = Channels.newOutputStream(canal)
+class ClienteMpv private constructor(private val canal: com.gonzalo.familia.pc.CanalLocal, private val alSuceso: (MensajeMpv.Suceso) -> Unit) : AutoCloseable {
+    private val salida = canal.salida
     private val ids = AtomicLong(1)
     private val esperando = ConcurrentHashMap<Long, CompletableFuture<MensajeMpv.Respuesta>>()
     @Volatile var cerrado = false; private set
@@ -201,7 +211,7 @@ class ClienteMpv private constructor(private val canal: SocketChannel, private v
 
     private val lector = Thread({
         try {
-            Channels.newInputStream(canal).bufferedReader(Charsets.UTF_8).useLines { lineas ->
+            canal.entrada.bufferedReader(Charsets.UTF_8).useLines { lineas ->
                 for (l in lineas) when (val m = MensajeMpv.lee(l)) {
                     is MensajeMpv.Respuesta -> esperando.remove(m.id)?.complete(m)
                     is MensajeMpv.Suceso -> runCatching { alSuceso(m) }
@@ -242,13 +252,13 @@ class ClienteMpv private constructor(private val canal: SocketChannel, private v
 
     companion object {
         /** Se conecta al socket de un mpv que acaba de abrirse (lo intenta durante [espera] ms: mpv tarda un poco en crearlo). */
-        fun conecta(socket: File, espera: Long = 8_000, vivo: () -> Boolean = { true }, alSuceso: (MensajeMpv.Suceso) -> Unit): ClienteMpv? {
+        fun conecta(socket: String, espera: Long = 8_000, vivo: () -> Boolean = { true }, alSuceso: (MensajeMpv.Suceso) -> Unit): ClienteMpv? {
             val hasta = System.currentTimeMillis() + espera
+            val tuberia = com.gonzalo.familia.pc.CanalLocal.esTuberia(socket)
             while (System.currentTimeMillis() < hasta && vivo()) {
-                if (socket.exists()) runCatching {
-                    val c = SocketChannel.open(StandardProtocolFamily.UNIX)
-                    c.connect(UnixDomainSocketAddress.of(socket.toPath()))
-                    return ClienteMpv(c, alSuceso).also { it.lector.start() }
+                // (una tubería de Windows no se puede «mirar si existe» sin abrirla: se intenta sin más)
+                if (tuberia || File(socket).exists()) runCatching {
+                    return ClienteMpv(com.gonzalo.familia.pc.CanalLocal.abre(socket), alSuceso).also { it.lector.start() }
                 }
                 Thread.sleep(100)
             }

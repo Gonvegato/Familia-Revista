@@ -55,10 +55,10 @@ La clave de la familia solo está aquí, así que la firma se pone aquí: `.gith
 `Atlas-<versión>.apk` (con su `.sha256`). Una versión que ya está en Drive no se vuelve a subir (salvo con «forzar»). Todo en
 `herramientas/atlas/firmar_atlas.py`.
 
-## En el ordenador (Linux y Mac)
+## En el ordenador (Linux, Mac y Windows)
 
 Polaris, Nova, Orion, Lyra, Sirius y Pulsar también son apps de escritorio, en tu nube (Google Drive `Familia/versiones`, con respaldo en kDrive `Mi carpeta/versiones`): `.dmg` para el Mac (Apple
-Silicon) y `.tar.gz` para Linux (CachyOS, Arch y cualquier otro: se descomprime y `./instalar.sh`, sin sudo; `--al-iniciar` para que
+Silicon), `.msi` para Windows y `.tar.gz` para Linux (CachyOS, Arch y cualquier otro: se descomprime y `./instalar.sh`, sin sudo; `--al-iniciar` para que
 Orion se abra al entrar en la sesión). No guardan nada suyo: leen y escriben la misma cuenta, así que lo que haces en el ordenador está al
 momento en el móvil y al revés. **Se actualizan solas** desde tu nube (con comprobación SHA-256 si hay archivo `.sha256`; la versión nueva se pone al cerrar la app). Una sola copia de cada
 una abierta a la vez, y desde cualquiera se abren las otras. Sirius y Pulsar ven con mpv (se instala aparte). Todo en

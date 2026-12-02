@@ -293,7 +293,7 @@ private fun VistaLector(st: EstadoLector, volver: Pantalla, nav: Nav) {
     Box(Modifier.fillMaxSize().background(c.papel).focusRequester(foco).focusable().onKeyEvent { k ->
         if (k.type != KeyEventType.KeyDown) return@onKeyEvent false
         Lectura.actividad()
-        val mando = k.isCtrlPressed || k.isMetaPressed
+        val mando = (k.isCtrlPressed && !k.isAltPressed) || k.isMetaPressed
         when {
             mando && k.key == Key.F -> { st.panel = Panel.BUSCAR; true }
             mando && k.key == Key.C -> { st.seleccion?.let { copia(textoDe(it)) }; true }

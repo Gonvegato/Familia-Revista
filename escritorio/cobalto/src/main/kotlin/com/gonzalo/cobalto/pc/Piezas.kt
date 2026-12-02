@@ -94,7 +94,7 @@ object Atajo {
     val mac: Boolean get() = Sitio.sistema == Sitio.Sistema.MAC
     fun texto(t: String): String = if (mac) t.replace("Ctrl+Mayús+", "⇧⌘").replace("Ctrl+Alt+", "⌥⌘").replace("Ctrl+", "⌘").replace("Mayús+", "⇧") else t
     /** La tecla de los atajos de este sistema (⌘ en el Mac, Ctrl en los demás). */
-    fun principal(k: KeyEvent): Boolean = if (mac) k.isMetaPressed else k.isCtrlPressed
+    fun principal(k: KeyEvent): Boolean = if (mac) k.isMetaPressed else (k.isCtrlPressed && !k.isAltPressed)   // (AltGr es Ctrl+Alt en Windows: no es un atajo)
 }
 
 /** Un clic que no se lleva el foco (el cursor sigue en el texto). */
