@@ -25,11 +25,12 @@ on:
       - 'cobre/build.gradle.kts'
       - 'ammit/build.gradle.kts'
       - 'ptah/build.gradle.kts'
+      - 'cosmos/build.gradle.kts'
       - 'escritorio/*/build.gradle.kts'
   workflow_dispatch:
     inputs:
       objetivo:
-        description: 'Qué publicar (todo, android, escritorio, o una app: azabache, hiedra, marfil, seskobo, cobalto, mostaza, cobre, ammit, ptah)'
+        description: 'Qué publicar (todo, android, escritorio, o una app: azabache, hiedra, marfil, seskobo, cobalto, mostaza, cobre, ammit, ptah, cosmos)'
         required: true
         default: 'todo'
         type: choice
@@ -46,6 +47,7 @@ on:
           - cobre
           - ammit
           - ptah
+          - cosmos
 
 permissions:
   contents: read
@@ -71,8 +73,8 @@ jobs:
           ESCRITORIO=""
           if [ -n "$OBJ" ]; then
             case "$OBJ" in
-              todo)       ANDROID="azabache hiedra marfil seskobo cobalto mostaza cobre ammit ptah"; ESCRITORIO="si" ;;
-              android)    ANDROID="azabache hiedra marfil seskobo cobalto mostaza cobre ammit ptah" ;;
+              todo)       ANDROID="azabache hiedra marfil seskobo cobalto mostaza cobre ammit ptah cosmos"; ESCRITORIO="si" ;;
+              android)    ANDROID="azabache hiedra marfil seskobo cobalto mostaza cobre ammit ptah cosmos" ;;
               escritorio) ESCRITORIO="si" ;;
               *)          ANDROID="$OBJ" ;;
             esac
@@ -82,7 +84,7 @@ jobs:
             ANTES="${{ github.event.before }}"
             if [ -z "$ANTES" ] || ! git cat-file -e "$ANTES^{commit}" 2>/dev/null; then ANTES="HEAD~1"; fi
             CAMBIOS=$(git diff --name-only "$ANTES" HEAD 2>/dev/null || true)
-            for app in azabache hiedra marfil cobalto mostaza cobre ammit ptah; do
+            for app in azabache hiedra marfil cobalto mostaza cobre ammit ptah cosmos; do
               if echo "$CAMBIOS" | grep -qx "$app/build.gradle.kts"; then
                 ANDROID="$ANDROID $app"
                 [ "$app" = "marfil" ] && ANDROID="$ANDROID seskobo"

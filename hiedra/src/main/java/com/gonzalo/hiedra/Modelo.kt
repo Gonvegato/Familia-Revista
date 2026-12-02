@@ -89,6 +89,8 @@ object Fuentes {
     fun esPc(f: String) = f.startsWith("pc:")
     fun carmesi(dev: String) = "carmesi:$dev"
     fun esCarmesi(f: String) = f.startsWith("carmesi:")
+    fun cocoon(dev: String) = "cocoon:$dev"
+    fun esCocoon(f: String) = f.startsWith("cocoon:")
 }
 
 /** Un juego de la biblioteca. Lo que no se dice aquí (dónde está cada ROM en este móvil) está en [Archivos]. */
@@ -304,8 +306,8 @@ object Biblioteca {
         runCatching { val f = archivoLocal(c); val t = File(f.path + ".tmp"); t.writeText(o.toString()); t.renameTo(f) }
     }
 
-    /** ¿Es esta fuente un dispositivo (las horas de un móvil con Hiedra) o una fuente externa (Steam, un PC, lo de Carmesí)? */
-    private fun esExterna(f: String) = f == Fuentes.STEAM || Fuentes.esPc(f) || Fuentes.esCarmesi(f)
+    /** ¿Es esta fuente un dispositivo (las horas de un móvil con Hiedra) o una fuente externa (Steam, un PC, lo de Carmesí, Cocoon)? */
+    private fun esExterna(f: String) = f == Fuentes.STEAM || Fuentes.esPc(f) || Fuentes.esCarmesi(f) || Fuentes.esCocoon(f)
 
     private fun horasDe(n: com.gonzalo.familia.nucleo.Nodo): Horas {
         val dias = HashMap<String, Long>()

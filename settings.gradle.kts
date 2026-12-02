@@ -24,6 +24,8 @@ if (!soloEscritorio) {
     include(":shai")
     // Ammit, la pantalla de inicio que encendida solo deja pasar a la familia (solo Android)
     include(":ammit")
+    // Cosmos, consola retro aesthetic (Cocoon × Animal Crossing) unificando tu suite sin tocar las demás apps
+    include(":cosmos")
     // El motor de torrents de Mostaza (libtorrent4j): ver un torrent mientras se baja
     include(":torrent")
 }
