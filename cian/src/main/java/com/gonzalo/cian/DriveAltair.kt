@@ -119,32 +119,63 @@ object DriveAltair {
         )
     }
 
+    /** Obtiene un token Bearer válido en IO para cargar miniaturas de Drive con Coil sin bloquear la UI. */
+    suspend fun tokenValido(ctx: Context): String = withContext(Dispatchers.IO) {
+        if (!disponible(ctx)) "" else runCatching { NubeFamilia.gdrive(ctx).paseValido() }.getOrDefault("")
+    }
+
+    /** URL de miniatura rápida de Drive (subida a [tamanoPx] px, o descarga directa si Drive no dio miniatura). */
+    fun urlMiniatura(ctx: Context, archivo: GoogleDrive.Archivo, tamanoPx: Int = 400): String {
+        val m = archivo.miniatura
+        if (m.isNotBlank()) {
+            return m.replace(Regex("=s\\d+$"), "=s$tamanoPx")
+        }
+        return NubeFamilia.gdrive(ctx).urlDescarga(archivo.id)
+    }
+
     /** Descarga (o devuelve de caché local) una foto de Drive por su `driveId`. */
-    suspend fun descargaFotoCache(ctx: Context, driveId: String): File? = withContext(Dispatchers.IO) {
+    suspend fun descargaFotoCache(ctx: Context, driveId: String, miniaturaUrl: String = ""): File? = withContext(Dispatchers.IO) {
         if (driveId.isBlank()) return@withContext null
         val destino = File(dirCacheFotos(ctx), "gd_$driveId.jpg")
         if (destino.exists() && destino.length() > 0L) return@withContext destino
         if (!disponible(ctx)) return@withContext null
         val gd = NubeFamilia.gdrive(ctx)
-        val url = gd.urlDescarga(driveId)
-        val tmp = File(dirCacheFotos(ctx), "gd_${driveId}.tmp")
-        return@withContext runCatching {
-            val conn = (URI(url).toURL().openConnection() as HttpURLConnection).apply {
-                connectTimeout = 20_000
-                readTimeout = 45_000
-                gd.cabeceras().forEach { (k, v) -> setRequestProperty(k, v) }
-            }
-            try {
-                if (conn.responseCode !in 200..299) return@runCatching null
-                conn.inputStream.use { inp -> tmp.outputStream().use { out -> inp.copyTo(out) } }
-                if (tmp.length() > 0L) {
-                    tmp.renameTo(destino)
-                    destino
-                } else null
-            } finally {
-                conn.disconnect()
-            }
-        }.getOrNull()
+        val headers = runCatching { gd.cabeceras() }.getOrDefault(emptyMap())
+
+        fun bajaUrl(url: String): File? {
+            val tmp = File(dirCacheFotos(ctx), "gd_${driveId}.tmp")
+            return runCatching {
+                val conn = (URI(url).toURL().openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 20_000
+                    readTimeout = 45_000
+                    headers.forEach { (k, v) -> setRequestProperty(k, v) }
+                }
+                try {
+                    if (conn.responseCode !in 200..299) return@runCatching null
+                    conn.inputStream.use { inp -> tmp.outputStream().use { out -> inp.copyTo(out) } }
+                    if (tmp.length() > 0L) {
+                        tmp.renameTo(destino)
+                        destino
+                    } else null
+                } finally {
+                    conn.disconnect()
+                }
+            }.getOrNull()
+        }
+
+        // Si es un RAW (DNG) o si el original falla al decodificar en Android, preferir miniatura de alta resolución (=s1600)
+        val descargado = bajaUrl(gd.urlDescarga(driveId))
+        if (descargado != null) {
+            val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(descargado.absolutePath, opts)
+            if (opts.outWidth > 0 && opts.outHeight > 0) return@withContext descargado
+            descargado.delete()
+        }
+        if (miniaturaUrl.isNotBlank()) {
+            val hiRes = miniaturaUrl.replace(Regex("=s\\d+$"), "=s1600")
+            return@withContext bajaUrl(hiRes)
+        }
+        null
     }
 
     /** Sube un PDF exportado a la carpeta del álbum en Drive (subcarpeta PDFs). */
@@ -225,6 +256,6 @@ object DriveAltair {
 
     private fun esImagenPorNombre(nombre: String): Boolean {
         val ext = nombre.substringAfterLast('.', "").lowercase()
-        return ext in setOf("jpg", "jpeg", "png", "webp", "heic", "heif")
+        return ext in setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "dng")
     }
 }

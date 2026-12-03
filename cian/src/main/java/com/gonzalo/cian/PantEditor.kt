@@ -57,7 +57,7 @@ fun PantEditor(
     paginaIdInicial: String,
     onVolver: () -> Unit,
     onExportarPdf: (String) -> Unit,
-    onAbrirDrivePicker: (onElegirDriveId: (driveId: String, nombre: String) -> Unit) -> Unit,
+    onAbrirDrivePicker: (onElegirDriveId: (driveId: String, nombre: String, miniaturaUrl: String) -> Unit) -> Unit,
 ) {
     val t = LocalTonos.current
     val ctx = LocalContext.current
@@ -290,9 +290,9 @@ fun PantEditor(
                             pickerGaleria.launch("image/*")
                         }
                         BotonEditorial("Elegir foto desde Google Drive", flecha = "☁", primario = false) {
-                            onAbrirDrivePicker { driveId, nombre ->
+                            onAbrirDrivePicker { driveId, nombre, miniaturaUrl ->
                                 scope.launch {
-                                    val cached = DriveAltair.descargaFotoCache(ctx, driveId)
+                                    val cached = DriveAltair.descargaFotoCache(ctx, driveId, miniaturaUrl)
                                     val capa = CapaFoto(driveId = driveId, nombreArchivo = nombre, rutaLocal = cached?.absolutePath.orEmpty(), hueco = huecoObjetivo)
                                     val sinHueco = pagina.fotos.filterNot { it.hueco == huecoObjetivo && it.x < 0f }
                                     guardar(pagina.copy(fotos = sinHueco + capa))

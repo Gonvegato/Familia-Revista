@@ -65,7 +65,7 @@ fun PantAjustes(
                 Text("AJUSTES", fontFamily = Grotesca, fontWeight = FontWeight.Black, fontSize = 18.sp, color = t.cabeceraTinta)
                 Text(".", fontFamily = Grotesca, fontWeight = FontWeight.Black, fontSize = 18.sp, color = t.acentoBrillante)
             }
-            Text("v0.1.0", fontFamily = Cuerpo, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = t.acentoBrillante)
+            Text("v0.1.1", fontFamily = Cuerpo, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = t.acentoBrillante)
         }
 
         Column(

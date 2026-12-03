@@ -33,7 +33,7 @@ private sealed interface Pantalla {
     data class Ficha(val albumId: String) : Pantalla
     data class Editor(val albumId: String, val paginaId: String) : Pantalla
     data class ExportarPdf(val albumId: String) : Pantalla
-    data class Drive(val onElegirFoto: ((String, String) -> Unit)? = null) : Pantalla
+    data class Drive(val onElegirFoto: ((String, String, String) -> Unit)? = null) : Pantalla
     data object Ajustes : Pantalla
 }
 

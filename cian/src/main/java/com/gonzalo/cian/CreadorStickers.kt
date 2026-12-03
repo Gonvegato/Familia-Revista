@@ -32,6 +32,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.gonzalo.familia.LaFamilia
 import com.gonzalo.familia.NubeFamilia
 import com.gonzalo.familia.nucleo.GoogleDrive
@@ -369,6 +371,7 @@ fun DialogoCrearSticker(
     var guardando by remember { mutableStateOf(false) }
     var mostrandoDrive by remember { mutableStateOf(false) }
     var archivosDrive by remember { mutableStateOf<List<GoogleDrive.Archivo>>(emptyList()) }
+    var tokenDrive by remember { mutableStateOf("") }
     var cargandoDrive by remember { mutableStateOf(false) }
 
     val pickerLocal = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -408,6 +411,7 @@ fun DialogoCrearSticker(
                             mostrandoDrive = true
                             scope.launch {
                                 cargandoDrive = true
+                                if (tokenDrive.isBlank()) tokenDrive = DriveAltair.tokenValido(ctx)
                                 archivosDrive = CreadorStickers.listarSubcarpetaStickersDrive(ctx)
                                 cargandoDrive = false
                             }
@@ -424,17 +428,30 @@ fun DialogoCrearSticker(
                     } else if (archivosDrive.isEmpty()) {
                         Text("Sube imágenes a tu carpeta «stickers» en Google Drive o elige una desde tu móvil.", fontSize = 11.sp, color = t.apagado)
                     } else {
-                        LazyColumn(Modifier.heightIn(max = 120.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        LazyColumn(Modifier.heightIn(max = 150.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             items(archivosDrive, key = { it.id }) { arch ->
+                                val thumb = remember(arch.id, arch.miniatura) { DriveAltair.urlMiniatura(ctx, arch, 220) }
+                                val req = remember(thumb, tokenDrive) {
+                                    ImageRequest.Builder(ctx).data(thumb).apply {
+                                        if (tokenDrive.isNotBlank()) addHeader("Authorization", "Bearer $tokenDrive")
+                                    }.build()
+                                }
                                 Row(
                                     Modifier.fillMaxWidth().background(t.crudo).border(1.dp, t.linea)
                                         .clickable {
                                             mostrandoDrive = false
                                             nombre = arch.nombre.substringBeforeLast('.')
                                             scope.launch { bmpOriginal = CreadorStickers.cargarBitmapDeDrive(ctx, arch.id) }
-                                        }.padding(8.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                        }.padding(6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
+                                    AsyncImage(
+                                        model = req,
+                                        contentDescription = arch.nombre,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.size(38.dp).background(t.arena).border(1.dp, t.linea),
+                                    )
                                     Text(arch.nombre, fontSize = 12.sp, color = t.tinta, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                     Text("USAR", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = t.acento)
                                 }
