@@ -12,6 +12,7 @@ Las apps de la familia en un solo sitio, alrededor de **una sola cuenta**:
 | `cobre/` | Pulsar | `com.gonzalo.cobre` | La tele (IPTV): tus listas M3U y tus logins de Xtream, con su guía y su videoclub; en el móvil, la tablet y Android TV |
 | `ammit/` | Eclipse | `com.gonzalo.ammit` | Modo enfoque: cuando está encendido, solo pasan las seis estrellas de la familia |
 | `ptah/` | Vega | `com.gonzalo.ptah` | Creador de widgets editoriales con las cinco variaciones estéticas de la familia |
+| `cian/` | Altair | `com.gonzalo.cian` | Tus álbumes de viajes y días chulos: fotos desde Google Drive o el móvil, editor híbrido con pegatinas y exportación a PDF |
 
 Cada app conserva su paquete de siempre, así que cada versión nueva se instala encima de la que ya tienes.
 

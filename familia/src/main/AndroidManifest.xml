@@ -16,6 +16,8 @@
         <package android:name="com.gonzalo.ammit" />
         <!-- ATLAS: los mapas de las novelas (repositorio Gonvegato/Atlas) -->
         <package android:name="com.gonzalo.atlas" />
+        <!-- Altair (cian): álbumes de viajes y días chulos -->
+        <package android:name="com.gonzalo.cian" />
     </queries>
     <application>
         <!-- El visor de los mapas de ATLAS (solo lectura), el mismo en todas las apps que enseñan escritos -->

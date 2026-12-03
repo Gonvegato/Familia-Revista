@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Marco paspartú editorial -->
+    <path
+        android:fillColor="#F4EBD6"
+        android:pathData="M30,24h48v60h-48z" />
+    <path
+        android:fillColor="#1E6B75"
+        android:pathData="M35,29h38v40h-38z" />
+    <!-- Estrella Altair de 4 puntas -->
+    <path
+        android:fillColor="#F4EBD6"
+        android:pathData="M54,36 L57.5,46.5 L68,50 L57.5,53.5 L54,64 L50.5,53.5 L40,50 L50.5,46.5 Z" />
+    <!-- Punto editorial inferior -->
+    <path
+        android:fillColor="#152024"
+        android:pathData="M35,74h22v4h-22z" />
+    <path
+        android:fillColor="#4FA8B5"
+        android:pathData="M67,74m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
+</vector>

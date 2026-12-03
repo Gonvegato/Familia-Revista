@@ -1,0 +1,10 @@
+Altair — Atribución de stickers y assets incluidos
+
+1. OpenMoji (archivos om_*.png)
+   - Autor: OpenMoji (HfG Schwäbisch Gmünd) — https://openmoji.org/
+   - Licencia: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)
+   - Repositorio: https://github.com/hfg-gmuend/openmoji
+
+2. Microsoft Fluent Emoji 3D (archivos fl_*.png)
+   - Autor: Microsoft Corporation — https://github.com/microsoft/fluentui-emoji
+   - Licencia: MIT License
