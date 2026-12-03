@@ -9,11 +9,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -22,7 +25,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -40,23 +45,32 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.gonzalo.familia.LaFamilia
+import com.gonzalo.familia.nucleo.GoogleDrive
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-private enum class PanelEditor { NINGUNO, DISPOSICION, FOTOS, PEGATINAS, PAPEL, TEXTO, PAGINAS }
+private enum class PanelEditor(val etiqueta: String) {
+    NINGUNO(""),
+    DISPOSICION("Plantilla"),
+    FOTOS("Fotos"),
+    PEGATINAS("Stickers"),
+    PAPEL("Papel"),
+    TEXTO("Texto"),
+}
 
 private val COLORES_DECORACION = listOf(
-    0xFF2D7A62L, 0xFF1E6B75L, 0xFFB9382CL, 0xFFC45335L,
-    0xFF803D6BL, 0xFFD99A26L, 0xFF16231DL, 0xFFF4EBD6L,
+    0xFF2D7A62L, 0xFF1E6B75L, 0xFFB43B2AL, 0xFFC45335L,
+    0xFF7A4E8CL, 0xFFB8861BL, 0xFF16231DL, 0xFFF4EBD6L,
 )
 
 /**
- * Editor híbrido de páginas de Altair:
- *  - Selector de Google Drive superpuesto (`overlay`) para que NUNCA se cancele la inserción de fotos.
- *  - Fotos de Drive visibles al instante (vía miniatura autenticada) mientras se cachean para el PDF.
- *  - Gestos con dos dedos (`detectTransformGestures`) para escalar, rotar y mover pegatinas y textos.
- *  - Sliders independientes de **Ancho (`escalaX`)** y **Alto (`escalaY`)** (ideal para cintas washi y etiquetas).
- *  - Edición en vivo del texto y color dentro de etiquetas, sellos, billetes y notas adhesivas.
+ * Editor de páginas de Altair — rediseño editorial limpio 0.3.0:
+ *  - Exclusión mutua estricta: nunca se apilan dos paneles a la vez.
+ *  - Al tocar un cuadro con foto aparece una única barra (`Encuadrar`, `Cambiar`, `Marco`, `Quitar`) y
+ *    `Encuadrar` abre `EditorEncuadreFoto` a pantalla completa con la proporción exacta del hueco.
+ *  - Al tocar un cuadro vacío (o la pestaña `Fotos`) se muestran al instante las miniaturas cacheadas de
+ *    las carpetas elegidas en Ajustes junto a la galería del móvil y el explorador completo de Drive.
+ *  - Pegatinas con 2 dedos (pellizcar + girar), texto/color editable y ancho/alto independientes en pestaña limpia.
  */
 @Composable
 fun PantEditor(
@@ -65,7 +79,6 @@ fun PantEditor(
     onVolver: () -> Unit,
     onExportarPdf: (String) -> Unit,
 ) {
-    val t = LocalTonos.current
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val cambios = LaFamilia.cambios
@@ -83,22 +96,61 @@ fun PantEditor(
     var tokenDrive by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { tokenDrive = DriveAltair.tokenValido(ctx) }
 
+    // Estado UI sin apilamientos
     var panelAbierto by remember { mutableStateOf(PanelEditor.NINGUNO) }
+    var huecoSelIdx by remember { mutableStateOf<Int?>(null) }
+    var mostrarMarcosFoto by remember { mutableStateOf(false) }
     var decoSelId by remember { mutableStateOf<String?>(null) }
+    var tabSticker by remember { mutableIntStateOf(0) } // 0 Tamaño y giro · 1 Texto y color
     var textoSelId by remember { mutableStateOf<String?>(null) }
-    var huecoObjetivo by remember { mutableStateOf(0) }
+
+    var huecoObjetivo by remember { mutableIntStateOf(0) }
+    var encuadrandoHuecoIdx by remember { mutableStateOf<Int?>(null) }
     var categoriaAsset by remember { mutableStateOf(CategoriaAsset.ILUSTRADOS) }
     var mostrarCrearSticker by remember { mutableStateOf(false) }
     var mostrarDrivePicker by remember { mutableStateOf(false) }
+    var mostrarGestorPaginas by remember { mutableStateOf(false) }
+
     var nuevoTexto by remember { mutableStateOf("") }
     var nuevoEstiloTexto by remember { mutableStateOf(EstiloTexto.GROTESCA) }
+
+    fun limpiaSeleccion() {
+        huecoSelIdx = null
+        mostrarMarcosFoto = false
+        decoSelId = null
+        textoSelId = null
+    }
 
     fun guardar(nueva: PaginaAlbum) {
         pag = nueva
         RepositorioAltair.guardaPagina(nueva)
     }
 
-    // Selector de fotos desde la galería del móvil → subida automática a Google Drive
+    fun insertaFotoDriveEnHueco(slot: Int, driveId: String, nombre: String, miniaturaUrl: String) {
+        val paginaActual = pag ?: return
+        val capaInmediata = CapaFoto(
+            driveId = driveId,
+            nombreArchivo = nombre,
+            miniaturaUrl = miniaturaUrl,
+            hueco = slot,
+        )
+        val sinHueco = paginaActual.fotos.filterNot { it.hueco == slot && it.x < 0f }
+        val actualizada = paginaActual.copy(fotos = sinHueco + capaInmediata)
+        guardar(actualizada)
+        val totalHuecos = actualizada.disposicion.huecos.size.coerceAtLeast(1)
+        huecoObjetivo = (slot + 1) % totalHuecos
+        scope.launch {
+            val cached = DriveAltair.descargaFotoCache(ctx, driveId, miniaturaUrl)
+            if (cached != null) {
+                val latest = RepositorioAltair.pagina(actualizada.id) ?: actualizada
+                val conLocal = latest.copy(fotos = latest.fotos.map {
+                    if (it.id == capaInmediata.id) it.copy(rutaLocal = cached.absolutePath) else it
+                })
+                guardar(conLocal)
+            }
+        }
+    }
+
     val pickerGaleria = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         val p = pag ?: return@rememberLauncherForActivityResult
         val a = album ?: return@rememberLauncherForActivityResult
@@ -114,12 +166,13 @@ fun PantEditor(
                 guardar(actual)
                 slot = (slot + 1) % numHuecos
             }
+            huecoObjetivo = slot
         }
     }
 
     if (album == null || pag == null) {
-        Box(Modifier.fillMaxSize().background(t.papel), contentAlignment = Alignment.Center) {
-            BotonEditorial("Volver", onClick = onVolver, modifier = Modifier.width(180.dp))
+        Box(Modifier.fillMaxSize().background(Paper), contentAlignment = Alignment.Center) {
+            BotonC("Volver", modifier = Modifier.width(180.dp), onClick = onVolver)
         }
         return
     }
@@ -128,63 +181,124 @@ fun PantEditor(
     val idxPagina = paginas.indexOfFirst { it.id == pagina.id }.coerceAtLeast(0)
 
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().background(t.papel)) {
-            // Barra superior editorial del editor
+        Column(Modifier.fillMaxSize().background(Paper)) {
+            // Cabecera editorial oscura limpia con stepper de páginas
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .background(t.cabeceraFondo)
+                    .background(Charcoal)
                     .statusBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                EnlaceRevista("← Ficha", color = t.cabeceraTinta, onClick = onVolver)
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        "PÁG %02d / %02d".format(idxPagina + 1, paginas.size),
-                        fontFamily = Grotesca, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp,
-                        color = t.cabeceraTinta,
-                    )
-                    Text(
-                        album.formato.etiquetaCorta + if (DriveAltair.subiendoAhora) " · SUBIENDO…" else "",
-                        fontFamily = Cuerpo, fontSize = 10.sp, color = t.acentoBrillante,
-                    )
-                }
-                Box(
-                    Modifier.background(t.acento).clickable { onExportarPdf(album.id) }.padding(horizontal = 10.dp, vertical = 6.dp)
+                EnlaceRevista("← Álbum", color = Paper.copy(alpha = 0.84f), onClick = onVolver)
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text("PDF →", fontFamily = Cuerpo, fontWeight = FontWeight.Black, fontSize = 11.sp, color = t.sobreAcento)
+                    Text(
+                        "‹",
+                        fontFamily = Grotesca, fontWeight = FontWeight.Black, fontSize = 20.sp,
+                        color = if (idxPagina > 0) Paper else Paper.copy(alpha = 0.25f),
+                        modifier = Modifier
+                            .clickable(enabled = idxPagina > 0) {
+                                limpiaSeleccion()
+                                panelAbierto = PanelEditor.NINGUNO
+                                paginaActualId = paginas[idxPagina - 1].id
+                            }
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .background(Paper.copy(alpha = 0.1f))
+                            .clickable { mostrarGestorPaginas = true }
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            "PÁG %02d / %02d ▾".format(idxPagina + 1, paginas.size),
+                            fontFamily = Grotesca, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Paper,
+                        )
+                    }
+                    Text(
+                        "›",
+                        fontFamily = Grotesca, fontWeight = FontWeight.Black, fontSize = 20.sp,
+                        color = if (idxPagina < paginas.lastIndex) Paper else Paper.copy(alpha = 0.25f),
+                        modifier = Modifier
+                            .clickable(enabled = idxPagina < paginas.lastIndex) {
+                                limpiaSeleccion()
+                                panelAbierto = PanelEditor.NINGUNO
+                                paginaActualId = paginas[idxPagina + 1].id
+                            }
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                    Text(
+                        "+",
+                        fontFamily = Grotesca, fontWeight = FontWeight.Black, fontSize = 17.sp,
+                        color = AcentoCabecera,
+                        modifier = Modifier
+                            .clickable {
+                                limpiaSeleccion()
+                                panelAbierto = PanelEditor.NINGUNO
+                                val n = RepositorioAltair.creaPagina(album.id)
+                                paginaActualId = n.id
+                            }
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
                 }
+
+                EnlaceRevista("PDF →", color = AcentoCabecera) { onExportarPdf(album.id) }
             }
 
             if (DriveAltair.estadoSubida.isNotBlank()) {
-                Box(Modifier.fillMaxWidth().background(t.arena).padding(horizontal = 16.dp, vertical = 5.dp)) {
-                    Text(DriveAltair.estadoSubida, fontFamily = Cuerpo, fontSize = 11.sp, color = t.apagado, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Box(Modifier.fillMaxWidth().background(Crudo).padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    Text(DriveAltair.estadoSubida, fontFamily = Body, fontSize = 11.sp, color = Acento, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
 
-            // ESCENARIO DEL LIENZO (respeta formato 3:4, 4:3 o 1:1)
+            // ESCENARIO CENTRAL DEL LIENZO
             Box(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .background(t.arena)
-                    .clickable { decoSelId = null; textoSelId = null }
-                    .padding(14.dp),
+                    .background(Sand.copy(alpha = 0.5f))
+                    .clickable {
+                        limpiaSeleccion()
+                        panelAbierto = PanelEditor.NINGUNO
+                    }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 LienzoPaginaInteractivo(
                     pagina = pagina,
                     formato = album.formato,
                     tokenDrive = tokenDrive,
+                    huecoSelIdx = huecoSelIdx,
                     decoSelId = decoSelId,
                     textoSelId = textoSelId,
-                    onTocarHueco = { h ->
+                    onTocarHuecoVacio = { h ->
+                        limpiaSeleccion()
                         huecoObjetivo = h
                         panelAbierto = PanelEditor.FOTOS
                     },
-                    onSeleccionarDeco = { id -> decoSelId = id; textoSelId = null },
+                    onTocarHuecoConFoto = { h ->
+                        val estabaSel = huecoSelIdx == h
+                        limpiaSeleccion()
+                        if (!estabaSel) {
+                            huecoSelIdx = h
+                            huecoObjetivo = h
+                            panelAbierto = PanelEditor.NINGUNO
+                        }
+                    },
+                    onSeleccionarDeco = { id ->
+                        huecoSelIdx = null
+                        mostrarMarcosFoto = false
+                        textoSelId = null
+                        panelAbierto = PanelEditor.NINGUNO
+                        decoSelId = id
+                    },
                     onTransformarDeco = { id, nx, ny, nuevaEscala, nuevaRot ->
                         val act = pagina.copy(decoraciones = pagina.decoraciones.map {
                             if (it.id == id) it.copy(
@@ -196,7 +310,13 @@ fun PantEditor(
                         })
                         guardar(act)
                     },
-                    onSeleccionarTexto = { id -> textoSelId = id; decoSelId = null },
+                    onSeleccionarTexto = { id ->
+                        huecoSelIdx = null
+                        mostrarMarcosFoto = false
+                        decoSelId = null
+                        panelAbierto = PanelEditor.NINGUNO
+                        textoSelId = id
+                    },
                     onTransformarTexto = { id, nx, ny, nuevoSp, nuevaRot ->
                         val act = pagina.copy(textos = pagina.textos.map {
                             if (it.id == id) it.copy(
@@ -211,105 +331,230 @@ fun PantEditor(
                 )
             }
 
-            // BARRA CONTEXTUAL DE PEGATINA SELECCIONADA (Texto editable + Ancho/Alto independientes + Rotar + Color)
-            val decoSel = pagina.decoraciones.firstOrNull { it.id == decoSelId }
-            if (decoSel != null) {
-                val assetSel = buscaAsset(decoSel.assetId)
-                val soportaTexto = assetSel.textoDefecto.isNotEmpty() || assetSel.id.startsWith("sello_") || assetSel.id in setOf("billete_tren", "nota_adhesiva", "etiqueta_papel")
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(t.crudo)
-                        .border(1.5.dp, t.tinta)
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "${assetSel.nombre.uppercase()} · PELLIZCA CON 2 DEDOS",
-                            fontFamily = Cuerpo, fontWeight = FontWeight.Black, fontSize = 10.5.sp, color = t.acento, letterSpacing = 0.6.sp,
-                        )
-                        Text(
-                            "ELIMINAR", fontFamily = Cuerpo, fontWeight = FontWeight.Black, fontSize = 11.sp, color = Color(0xFFB9382C),
-                            modifier = Modifier.clickable {
-                                guardar(pagina.copy(decoraciones = pagina.decoraciones.filterNot { it.id == decoSel.id }))
-                                decoSelId = null
-                            }.padding(4.dp),
-                        )
-                    }
+            // ZONA CONTEXTUAL EXCLUSIVA (nunca se apilan dos paneles)
+            val fotoSel = huecoSelIdx?.let { h -> pagina.fotos.firstOrNull { it.hueco == h } }
+            val decoSel = decoSelId?.let { id -> pagina.decoraciones.firstOrNull { it.id == id } }
+            val txtSel = textoSelId?.let { id -> pagina.textos.firstOrNull { it.id == id } }
 
-                    // Campo para cambiar el texto dentro de etiquetas, sellos, billetes y notas adhesivas
-                    if (soportaTexto) {
-                        OutlinedTextField(
-                            value = decoSel.texto.ifBlank { assetSel.textoDefecto },
-                            onValueChange = { txt ->
-                                guardar(pagina.copy(decoraciones = pagina.decoraciones.map {
-                                    if (it.id == decoSel.id) it.copy(texto = txt) else it
-                                }))
-                            },
-                            label = { Text("Texto de la etiqueta / sello", fontSize = 11.sp) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-
-                    // Sliders independientes de ANCHO (escalaX), ALTO (escalaY) y ROTACIÓN
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Ancho (${(decoSel.escalaX * 100).roundToInt()}%)", fontSize = 10.sp, color = t.apagado, fontWeight = FontWeight.Bold)
-                            Slider(
-                                value = decoSel.escalaX,
-                                onValueChange = { sx ->
-                                    guardar(pagina.copy(decoraciones = pagina.decoraciones.map {
-                                        if (it.id == decoSel.id) it.copy(escalaX = sx) else it
-                                    }))
-                                },
-                                valueRange = 0.4f..3.2f,
-                                colors = SliderDefaults.colors(thumbColor = t.acento, activeTrackColor = t.acento),
-                            )
+            when {
+                fotoSel != null && huecoSelIdx != null -> {
+                    val slotIdx = huecoSelIdx!!
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(Paper)
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Filete(1.5.dp, Charcoal)
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Etiqueta("CUADRO #${slotIdx + 1}", color = Acento)
+                            EnlaceRevista("Listo ✓") { limpiaSeleccion() }
                         }
-                        Column(Modifier.weight(1f)) {
-                            Text("Alto (${(decoSel.escalaY * 100).roundToInt()}%)", fontSize = 10.sp, color = t.apagado, fontWeight = FontWeight.Bold)
-                            Slider(
-                                value = decoSel.escalaY,
-                                onValueChange = { sy ->
-                                    guardar(pagina.copy(decoraciones = pagina.decoraciones.map {
-                                        if (it.id == decoSel.id) it.copy(escalaY = sy) else it
-                                    }))
-                                },
-                                valueRange = 0.4f..3.2f,
-                                colors = SliderDefaults.colors(thumbColor = t.acento, activeTrackColor = t.acento),
-                            )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            BotonAccionFoto("✥ Encuadrar", destacado = true, modifier = Modifier.weight(1.1f)) {
+                                encuadrandoHuecoIdx = slotIdx
+                            }
+                            BotonAccionFoto("⇄ Cambiar", modifier = Modifier.weight(1f)) {
+                                limpiaSeleccion()
+                                huecoObjetivo = slotIdx
+                                panelAbierto = PanelEditor.FOTOS
+                            }
+                            BotonAccionFoto("▢ Marco", destacado = mostrarMarcosFoto, modifier = Modifier.weight(0.95f)) {
+                                mostrarMarcosFoto = !mostrarMarcosFoto
+                            }
+                            BotonAccionFoto("✕ Quitar", peligro = true, modifier = Modifier.weight(0.9f)) {
+                                guardar(pagina.copy(fotos = pagina.fotos.filterNot { it.hueco == slotIdx }))
+                                limpiaSeleccion()
+                            }
                         }
-                        Column(Modifier.weight(1f)) {
-                            Text("Girar (${decoSel.rotacion.roundToInt()}°)", fontSize = 10.sp, color = t.apagado, fontWeight = FontWeight.Bold)
-                            Slider(
-                                value = decoSel.rotacion,
-                                onValueChange = { r ->
-                                    guardar(pagina.copy(decoraciones = pagina.decoraciones.map {
-                                        if (it.id == decoSel.id) it.copy(rotacion = r) else it
+                        if (mostrarMarcosFoto) {
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                val marcoActual = fotoSel.marco
+                                ChipEditor("Por defecto", activo = marcoActual.isBlank()) {
+                                    guardar(pagina.copy(fotos = pagina.fotos.map {
+                                        if (it.id == fotoSel.id) it.copy(marco = "") else it
                                     }))
-                                },
-                                valueRange = -180f..180f,
-                                colors = SliderDefaults.colors(thumbColor = t.acento, activeTrackColor = t.acento),
-                            )
+                                }
+                                MarcoFoto.entries.forEach { m ->
+                                    ChipEditor(m.nombre, activo = marcoActual == m.id) {
+                                        guardar(pagina.copy(fotos = pagina.fotos.map {
+                                            if (it.id == fotoSel.id) it.copy(marco = m.id) else it
+                                        }))
+                                    }
+                                }
+                            }
                         }
                     }
+                }
 
-                    // Selector de color para assets vectoriales (cintas washi, sellos, etiquetas, etc.)
-                    if (assetSel.archivoAsset.isBlank() && !decoSel.assetId.startsWith("custom:")) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("COLOR", fontSize = 9.sp, fontWeight = FontWeight.Black, color = t.apagado)
-                            COLORES_DECORACION.forEach { hex ->
-                                val sel = decoSel.colorHex == hex
-                                Box(
-                                    Modifier
-                                        .size(22.dp)
-                                        .background(Color(hex))
-                                        .border(if (sel) 2.dp else 1.dp, if (sel) t.acento else t.tinta)
-                                        .clickable {
+                decoSel != null -> {
+                    val assetSel = buscaAsset(decoSel.assetId)
+                    val soportaTexto = assetSel.textoDefecto.isNotEmpty() || assetSel.id.startsWith("sello_") ||
+                        assetSel.id in setOf("billete_tren", "nota_adhesiva", "etiqueta_papel")
+                    val esVectorColoreable = assetSel.archivoAsset.isBlank() && !decoSel.assetId.startsWith("custom:")
+                    val sliderColors = SliderDefaults.colors(thumbColor = Acento, activeTrackColor = Acento, inactiveTrackColor = Sand)
+
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(Paper)
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Filete(1.5.dp, Charcoal)
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                assetSel.nombre.uppercase(),
+                                fontFamily = Body, fontWeight = FontWeight.Black, fontSize = 11.sp,
+                                color = Acento, letterSpacing = 0.8.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "ELIMINAR",
+                                    fontFamily = Body, fontWeight = FontWeight.Black, fontSize = 10.sp, color = Color(0xFFB43B2A),
+                                    modifier = Modifier.clickable {
+                                        guardar(pagina.copy(decoraciones = pagina.decoraciones.filterNot { it.id == decoSel.id }))
+                                        decoSelId = null
+                                    }.padding(4.dp),
+                                )
+                                EnlaceRevista("Listo ✓") { decoSelId = null }
+                            }
+                        }
+
+                        if (soportaTexto || esVectorColoreable) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ChipEditor("Tamaño y giro", activo = tabSticker == 0) { tabSticker = 0 }
+                                ChipEditor("Texto y color", activo = tabSticker == 1) { tabSticker = 1 }
+                            }
+                        }
+
+                        if (tabSticker == 0 || (!soportaTexto && !esVectorColoreable)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Etiqueta("Ancho ${(decoSel.escalaX * 100).roundToInt()}%")
+                                    Slider(
+                                        value = decoSel.escalaX,
+                                        onValueChange = { sx ->
                                             guardar(pagina.copy(decoraciones = pagina.decoraciones.map {
-                                                if (it.id == decoSel.id) it.copy(colorHex = hex) else it
+                                                if (it.id == decoSel.id) it.copy(escalaX = sx) else it
+                                            }))
+                                        },
+                                        valueRange = 0.4f..3.2f,
+                                        colors = sliderColors,
+                                    )
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Etiqueta("Alto ${(decoSel.escalaY * 100).roundToInt()}%")
+                                    Slider(
+                                        value = decoSel.escalaY,
+                                        onValueChange = { sy ->
+                                            guardar(pagina.copy(decoraciones = pagina.decoraciones.map {
+                                                if (it.id == decoSel.id) it.copy(escalaY = sy) else it
+                                            }))
+                                        },
+                                        valueRange = 0.4f..3.2f,
+                                        colors = sliderColors,
+                                    )
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Etiqueta("Girar ${decoSel.rotacion.roundToInt()}°")
+                                    Slider(
+                                        value = decoSel.rotacion,
+                                        onValueChange = { r ->
+                                            guardar(pagina.copy(decoraciones = pagina.decoraciones.map {
+                                                if (it.id == decoSel.id) it.copy(rotacion = r) else it
+                                            }))
+                                        },
+                                        valueRange = -180f..180f,
+                                        colors = sliderColors,
+                                    )
+                                }
+                            }
+                        } else {
+                            if (soportaTexto) {
+                                CampoRevista(
+                                    etiqueta = "Etiqueta",
+                                    valor = decoSel.texto.ifBlank { assetSel.textoDefecto },
+                                    pista = "Texto interior…",
+                                ) { txt ->
+                                    guardar(pagina.copy(decoraciones = pagina.decoraciones.map {
+                                        if (it.id == decoSel.id) it.copy(texto = txt) else it
+                                    }))
+                                }
+                            }
+                            if (esVectorColoreable) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Etiqueta("Color")
+                                    COLORES_DECORACION.forEach { hex ->
+                                        val sel = decoSel.colorHex == hex
+                                        Box(
+                                            Modifier
+                                                .size(24.dp)
+                                                .background(Color(hex))
+                                                .border(if (sel) 2.dp else 1.dp, if (sel) Charcoal else Line)
+                                                .clickable {
+                                                    guardar(pagina.copy(decoraciones = pagina.decoraciones.map {
+                                                        if (it.id == decoSel.id) it.copy(colorHex = hex) else it
+                                                    }))
+                                                }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                txtSel != null -> {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(Paper)
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Filete(1.5.dp, Charcoal)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Etiqueta("TEXTO LIBRE · PELLIZCA PARA ESCALAR Y GIRAR", color = Acento)
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(
+                                    "BORRAR",
+                                    fontFamily = Body, fontWeight = FontWeight.Black, fontSize = 10.sp, color = Color(0xFFB43B2A),
+                                    modifier = Modifier.clickable {
+                                        guardar(pagina.copy(textos = pagina.textos.filterNot { it.id == txtSel.id }))
+                                        textoSelId = null
+                                    },
+                                )
+                                EnlaceRevista("Listo ✓") { textoSelId = null }
+                            }
+                        }
+                        CampoRevista("Texto", txtSel.texto, "Escribe aquí…") { v ->
+                            guardar(pagina.copy(textos = pagina.textos.map { if (it.id == txtSel.id) it.copy(texto = v) else it }))
+                        }
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            EstiloTexto.entries.forEach { st ->
+                                ChipEditor(st.nombre, activo = txtSel.estilo == st) {
+                                    guardar(pagina.copy(textos = pagina.textos.map { if (it.id == txtSel.id) it.copy(estilo = st) else it }))
+                                }
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            COLORES_DECORACION.forEach { hex ->
+                                val sel = txtSel.colorHex == hex
+                                Box(
+                                    Modifier.size(20.dp).background(Color(hex)).border(if (sel) 2.dp else 1.dp, Charcoal)
+                                        .clickable {
+                                            guardar(pagina.copy(textos = pagina.textos.map {
+                                                if (it.id == txtSel.id) it.copy(colorHex = hex) else it
                                             }))
                                         }
                                 )
@@ -317,294 +562,303 @@ fun PantEditor(
                         }
                     }
                 }
-            }
 
-            // BARRA CONTEXTUAL DE TEXTO LIBRE SELECCIONADO
-            val txtSel = pagina.textos.firstOrNull { it.id == textoSelId }
-            if (txtSel != null) {
-                Column(
-                    Modifier.fillMaxWidth().background(t.crudo).border(1.5.dp, t.tinta).padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("TEXTO LIBRE · PELLIZCA PARA ESCALAR/GIRAR", fontFamily = Cuerpo, fontWeight = FontWeight.Black, fontSize = 10.sp, color = t.acento)
-                        Text("BORRAR", fontWeight = FontWeight.Black, fontSize = 11.sp, color = Color(0xFFB9382C), modifier = Modifier.clickable {
-                            guardar(pagina.copy(textos = pagina.textos.filterNot { it.id == txtSel.id }))
-                            textoSelId = null
-                        }.padding(4.dp))
-                    }
-                    OutlinedTextField(
-                        value = txtSel.texto,
-                        onValueChange = { v ->
-                            guardar(pagina.copy(textos = pagina.textos.map { if (it.id == txtSel.id) it.copy(texto = v) else it }))
-                        },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-
-            // PANEL DESPLEGABLE DEL EDITOR
-            if (panelAbierto != PanelEditor.NINGUNO) {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 260.dp)
-                        .background(t.crudo)
-                        .border(1.5.dp, t.tinta)
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    when (panelAbierto) {
-                        PanelEditor.DISPOSICION -> {
-                            Text("ELIGE DISPOSICIÓN DE PÁGINA (12)", fontFamily = Cuerpo, fontWeight = FontWeight.Black, fontSize = 11.sp, color = t.acento)
-                            LazyVerticalGrid(columns = GridCells.Fixed(3), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(DisposicionPagina.entries) { disp ->
-                                    val sel = pagina.disposicion == disp
-                                    Column(
-                                        Modifier.background(if (sel) t.acento else t.papel).border(1.dp, t.tinta)
-                                            .clickable { guardar(pagina.copy(disposicion = disp)) }.padding(8.dp),
-                                    ) {
-                                        Text(disp.nombre, fontFamily = Cuerpo, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = if (sel) t.sobreAcento else t.tinta, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text("${disp.huecos.size} fotos", fontFamily = Cuerpo, fontSize = 10.sp, color = if (sel) t.sobreAcento.copy(alpha = 0.8f) else t.apagado)
-                                    }
-                                }
-                            }
+                panelAbierto != PanelEditor.NINGUNO -> {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 285.dp)
+                            .background(Crudo)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Etiqueta(
+                                when (panelAbierto) {
+                                    PanelEditor.FOTOS -> "AÑADIR FOTO AL CUADRO #${huecoObjetivo + 1}"
+                                    PanelEditor.DISPOSICION -> "DISEÑO DE PÁGINA (12 PLANTILLAS)"
+                                    PanelEditor.PEGATINAS -> "STICKERS, WASHI Y DECORACIÓN"
+                                    PanelEditor.PAPEL -> "FONDO DE PAPEL Y MARCO DE FOTOS"
+                                    PanelEditor.TEXTO -> "TITULAR, PIE Y TEXTO LIBRE"
+                                    PanelEditor.NINGUNO -> ""
+                                },
+                                color = Acento,
+                            )
+                            EnlaceRevista("Cerrar ✕") { panelAbierto = PanelEditor.NINGUNO }
                         }
 
-                        PanelEditor.FOTOS -> {
-                            Text("AÑADIR FOTOS (HUECO #${huecoObjetivo + 1})", fontFamily = Cuerpo, fontWeight = FontWeight.Black, fontSize = 11.sp, color = t.acento)
-                            BotonEditorial("Subir desde galería (→ Drive auto)", flecha = "↑", primario = true) {
-                                pickerGaleria.launch("image/*")
-                            }
-                            BotonEditorial("Elegir foto desde Google Drive", flecha = "☁", primario = false) {
-                                mostrarDrivePicker = true
-                            }
-                            Text("MARCO DE LAS FOTOS", fontFamily = Cuerpo, fontWeight = FontWeight.Bold, fontSize = 10.sp, color = t.apagado)
-                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                MarcoFoto.entries.forEach { m ->
-                                    val sel = pagina.marcoPorDefecto == m
-                                    Box(
-                                        Modifier.background(if (sel) t.acento else t.papel).border(1.dp, t.tinta)
-                                            .clickable { guardar(pagina.copy(marcoPorDefecto = m)) }.padding(horizontal = 10.dp, vertical = 6.dp)
-                                    ) {
-                                        Text(m.nombre, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (sel) t.sobreAcento else t.tinta)
+                        when (panelAbierto) {
+                            PanelEditor.DISPOSICION -> {
+                                LazyVerticalGrid(
+                                    columns = GridCells.Fixed(3),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    items(DisposicionPagina.entries, key = { it.id }) { disp ->
+                                        val sel = pagina.disposicion == disp
+                                        Column(
+                                            Modifier
+                                                .background(if (sel) AcentoBloque else Paper)
+                                                .border(1.dp, if (sel) Charcoal else Line)
+                                                .clickable { guardar(pagina.copy(disposicion = disp)) }
+                                                .padding(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                        ) {
+                                            DiagramaDisposicion(disp, seleccionado = sel, modifier = Modifier.fillMaxWidth(0.76f))
+                                            Text(
+                                                disp.nombre,
+                                                fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = 10.sp,
+                                                color = if (sel) SobreBloque else Charcoal, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                "${disp.huecos.size} fotos",
+                                                fontFamily = Body, fontSize = 9.sp,
+                                                color = if (sel) SobreBloque.copy(alpha = 0.8f) else Muted,
+                                            )
+                                        }
                                     }
                                 }
                             }
-                        }
 
-                        PanelEditor.PEGATINAS -> {
-                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                CategoriaAsset.entries.forEach { cat ->
-                                    val sel = categoriaAsset == cat
-                                    Box(
-                                        Modifier.background(if (sel) t.acento else t.papel).border(1.dp, t.tinta)
-                                            .clickable { categoriaAsset = cat }.padding(horizontal = 10.dp, vertical = 6.dp)
-                                    ) {
-                                        Text(cat.nombre, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (sel) t.sobreAcento else t.tinta)
+                            PanelEditor.FOTOS -> {
+                                PanelFotosRapidas(
+                                    tokenDrive = tokenDrive,
+                                    onElegirMovil = { pickerGaleria.launch("image/*") },
+                                    onExplorarTodoDrive = { mostrarDrivePicker = true },
+                                    onElegirArchivoDrive = { arch ->
+                                        insertaFotoDriveEnHueco(huecoObjetivo, arch.id, arch.nombre, arch.miniatura)
+                                    },
+                                )
+                            }
+
+                            PanelEditor.PEGATINAS -> {
+                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    CategoriaAsset.entries.forEach { cat ->
+                                        ChipEditor(cat.nombre, activo = categoriaAsset == cat) { categoriaAsset = cat }
                                     }
                                 }
-                            }
-                            if (categoriaAsset == CategoriaAsset.MIS_STICKERS) {
-                                val propios = remember(cambios) { CreadorStickers.listarPropios() }
-                                BotonEditorial("+ Crear sticker propio (sin fondo + borde)", flecha = "✦", primario = true) {
-                                    mostrarCrearSticker = true
-                                }
-                                if (propios.isEmpty()) {
-                                    Text("Añade una imagen desde tu móvil o desde Drive/stickers para recortarle el fondo y ponerle borde.", fontSize = 11.sp, color = t.apagado)
+                                if (categoriaAsset == CategoriaAsset.MIS_STICKERS) {
+                                    val propios = remember(cambios) { CreadorStickers.listarPropios() }
+                                    BotonEditorial("+ Crear sticker propio (sin fondo + borde)", flecha = "✦", primario = true) {
+                                        mostrarCrearSticker = true
+                                    }
+                                    if (propios.isEmpty()) {
+                                        Text(
+                                            "Importa una imagen desde tu galería o desde Drive/stickers para quitarle el fondo y ponerle borde.",
+                                            fontFamily = Body, fontSize = 12.sp, color = Muted,
+                                        )
+                                    } else {
+                                        LazyVerticalGrid(
+                                            columns = GridCells.Fixed(4),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            items(propios, key = { it.id }) { stk ->
+                                                val assetId = "custom:${stk.id}"
+                                                Column(
+                                                    Modifier.background(Paper).border(1.dp, Line)
+                                                        .clickable {
+                                                            val nueva = CapaDecoracion(assetId = assetId, x = 0.5f, y = 0.5f)
+                                                            guardar(pagina.copy(decoraciones = pagina.decoraciones + nueva))
+                                                            panelAbierto = PanelEditor.NINGUNO
+                                                            decoSelId = nueva.id
+                                                        }.padding(6.dp),
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                ) {
+                                                    VistaAssetDecoracion(assetId, Modifier.size(44.dp))
+                                                    Text(stk.nombre, fontFamily = Body, fontSize = 9.sp, color = Charcoal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                }
+                                            }
+                                        }
+                                    }
                                 } else {
-                                    LazyVerticalGrid(columns = GridCells.Fixed(4), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        items(propios, key = { it.id }) { stk ->
-                                            val assetId = "custom:${stk.id}"
+                                    val itemsCat = remember(categoriaAsset) { CATALOGO_ASSETS.filter { it.categoria == categoriaAsset } }
+                                    LazyVerticalGrid(
+                                        columns = GridCells.Fixed(4),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        items(itemsCat, key = { it.id }) { asset ->
                                             Column(
-                                                Modifier.background(t.papel).border(1.dp, t.linea)
+                                                Modifier.background(Paper).border(1.dp, Line)
                                                     .clickable {
-                                                        val nueva = CapaDecoracion(assetId = assetId, x = 0.5f, y = 0.5f)
+                                                        val nueva = CapaDecoracion(assetId = asset.id, x = 0.5f, y = 0.5f, texto = asset.textoDefecto)
                                                         guardar(pagina.copy(decoraciones = pagina.decoraciones + nueva))
+                                                        panelAbierto = PanelEditor.NINGUNO
                                                         decoSelId = nueva.id
                                                     }.padding(6.dp),
                                                 horizontalAlignment = Alignment.CenterHorizontally,
                                             ) {
-                                                VistaAssetDecoracion(assetId, Modifier.size(44.dp))
-                                                Text(stk.nombre, fontSize = 9.sp, color = t.tinta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                VistaAssetDecoracion(asset.id, Modifier.size(44.dp))
+                                                Text(asset.nombre, fontFamily = Body, fontSize = 9.sp, color = Charcoal, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             }
                                         }
                                     }
                                 }
-                            } else {
-                                val itemsCat = remember(categoriaAsset) { CATALOGO_ASSETS.filter { it.categoria == categoriaAsset } }
-                                LazyVerticalGrid(columns = GridCells.Fixed(4), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    items(itemsCat) { asset ->
-                                        Column(
-                                            Modifier.background(t.papel).border(1.dp, t.linea)
-                                                .clickable {
-                                                    val nueva = CapaDecoracion(assetId = asset.id, x = 0.5f, y = 0.5f, texto = asset.textoDefecto)
-                                                    guardar(pagina.copy(decoraciones = pagina.decoraciones + nueva))
-                                                    decoSelId = nueva.id
-                                                }.padding(6.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                        ) {
-                                            VistaAssetDecoracion(asset.id, Modifier.size(44.dp))
-                                            Text(asset.nombre, fontSize = 9.sp, color = t.tinta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+
+                            PanelEditor.PAPEL -> {
+                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    MarcoFoto.entries.forEach { m ->
+                                        ChipEditor("Marco ${m.nombre}", activo = pagina.marcoPorDefecto == m) {
+                                            guardar(pagina.copy(marcoPorDefecto = m))
                                         }
                                     }
                                 }
-                            }
-                        }
-
-                        PanelEditor.PAPEL -> {
-                            Text("TEXTURA Y COLOR DE PAPEL", fontFamily = Cuerpo, fontWeight = FontWeight.Black, fontSize = 11.sp, color = t.acento)
-                            LazyVerticalGrid(columns = GridCells.Fixed(2), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(FondoPapel.entries) { f ->
-                                    val sel = pagina.fondo == f && pagina.colorFondoPropio == 0L
-                                    Row(
-                                        Modifier.background(if (sel) t.acento else t.papel).border(1.dp, t.tinta)
-                                            .clickable { guardar(pagina.copy(fondo = f, colorFondoPropio = 0L)) }.padding(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Box(Modifier.size(20.dp).background(Color(f.colorFondo)).border(1.dp, Color(f.colorTinta)))
-                                        Text(f.nombre, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (sel) t.sobreAcento else t.tinta, maxLines = 1)
-                                    }
-                                }
-                            }
-                        }
-
-                        PanelEditor.TEXTO -> {
-                            OutlinedTextField(
-                                value = pagina.titulo,
-                                onValueChange = { guardar(pagina.copy(titulo = it)) },
-                                label = { Text("Titular de la página") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                            )
-                            OutlinedTextField(
-                                value = pagina.pie,
-                                onValueChange = { guardar(pagina.copy(pie = it)) },
-                                label = { Text("Pie de foto o crónica") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                OutlinedTextField(
-                                    value = nuevoTexto, onValueChange = { nuevoTexto = it },
-                                    placeholder = { Text("Texto libre arrastrable…", fontSize = 12.sp) },
-                                    singleLine = true, modifier = Modifier.weight(1f),
-                                )
-                                Box(
-                                    Modifier.background(t.acento).clickable {
-                                        if (nuevoTexto.isNotBlank()) {
-                                            val ct = CapaTexto(texto = nuevoTexto.trim(), estilo = nuevoEstiloTexto)
-                                            guardar(pagina.copy(textos = pagina.textos + ct))
-                                            textoSelId = ct.id
-                                            nuevoTexto = ""
-                                        }
-                                    }.padding(horizontal = 12.dp, vertical = 14.dp)
+                                LazyVerticalGrid(
+                                    columns = GridCells.Fixed(2),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Text("+ AÑADIR", fontSize = 11.sp, fontWeight = FontWeight.Black, color = t.sobreAcento)
-                                }
-                            }
-                        }
-
-                        PanelEditor.PAGINAS -> {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("PÁGINAS DEL ÁLBUM (${paginas.size})", fontFamily = Cuerpo, fontWeight = FontWeight.Black, fontSize = 11.sp, color = t.acento)
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text("DUPLICAR", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = t.tinta, modifier = Modifier.clickable {
-                                        val dup = RepositorioAltair.duplicaPagina(pagina)
-                                        paginaActualId = dup.id
-                                    })
-                                    Text("+ NUEVA", fontSize = 11.sp, fontWeight = FontWeight.Black, color = t.acento, modifier = Modifier.clickable {
-                                        val n = RepositorioAltair.creaPagina(album.id)
-                                        paginaActualId = n.id
-                                    })
-                                }
-                            }
-                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                paginas.forEachIndexed { idx, pItem ->
-                                    val sel = pItem.id == pagina.id
-                                    Column(
-                                        Modifier.width(74.dp).background(if (sel) t.acento else t.papel).border(1.dp, t.tinta)
-                                            .clickable { paginaActualId = pItem.id }.padding(8.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                    ) {
-                                        Text("%02d".format(idx + 1), fontFamily = Grotesca, fontWeight = FontWeight.Black, fontSize = 18.sp, color = if (sel) t.sobreAcento else t.tinta)
-                                        Text("${pItem.fotos.size}f", fontSize = 10.sp, color = if (sel) t.sobreAcento else t.apagado)
+                                    items(FondoPapel.entries, key = { it.id }) { f ->
+                                        val sel = pagina.fondo == f && pagina.colorFondoPropio == 0L
+                                        Row(
+                                            Modifier.background(if (sel) Charcoal else Paper).border(1.dp, if (sel) Charcoal else Line)
+                                                .clickable { guardar(pagina.copy(fondo = f, colorFondoPropio = 0L)) }.padding(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Box(Modifier.size(20.dp).background(Color(f.colorFondo)).border(1.dp, Color(f.colorTinta)))
+                                            Text(f.nombre, fontFamily = Body, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (sel) Paper else Charcoal, maxLines = 1)
+                                        }
                                     }
                                 }
                             }
-                        }
 
-                        PanelEditor.NINGUNO -> Unit
+                            PanelEditor.TEXTO -> {
+                                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    CampoRevista("Titular", pagina.titulo, "Título de la página") {
+                                        guardar(pagina.copy(titulo = it))
+                                    }
+                                    CampoRevista("Pie", pagina.pie, "Crónica o pie de foto") {
+                                        guardar(pagina.copy(pie = it))
+                                    }
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Box(Modifier.weight(1f)) {
+                                            CampoRevista("Nota libre", nuevoTexto, "Etiqueta o fecha suelta…") { nuevoTexto = it }
+                                        }
+                                        Text(
+                                            "+ AÑADIR",
+                                            fontFamily = Body, fontWeight = FontWeight.Black, fontSize = 11.sp,
+                                            color = SobreAcento,
+                                            modifier = Modifier
+                                                .background(Acento)
+                                                .clickable {
+                                                    if (nuevoTexto.isNotBlank()) {
+                                                        val ct = CapaTexto(texto = nuevoTexto.trim(), estilo = nuevoEstiloTexto)
+                                                        guardar(pagina.copy(textos = pagina.textos + ct))
+                                                        nuevoTexto = ""
+                                                        panelAbierto = PanelEditor.NINGUNO
+                                                        textoSelId = ct.id
+                                                    }
+                                                }
+                                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        )
+                                    }
+                                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        EstiloTexto.entries.forEach { st ->
+                                            ChipEditor(st.nombre, activo = nuevoEstiloTexto == st) { nuevoEstiloTexto = st }
+                                        }
+                                    }
+                                }
+                            }
+
+                            PanelEditor.NINGUNO -> Unit
+                        }
                     }
                 }
             }
 
-            // DOCK INFERIOR DEL EDITOR
+            // DOCK EDITORIAL INFERIOR LIMPIO (5 pestañas)
+            Filete(1.dp, Line)
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .background(t.papel)
-                    .border(1.5.dp, t.tinta)
+                    .background(Paper)
                     .navigationBarsPadding(),
             ) {
-                val botones = listOf(
-                    PanelEditor.DISPOSICION to "DISEÑO",
-                    PanelEditor.FOTOS to "FOTOS",
-                    PanelEditor.PEGATINAS to "PEGATINAS",
-                    PanelEditor.PAPEL to "PAPEL",
-                    PanelEditor.TEXTO to "TEXTO",
-                    PanelEditor.PAGINAS to "PÁGS",
-                )
-                botones.forEach { (panel, etiqueta) ->
+                listOf(
+                    PanelEditor.DISPOSICION,
+                    PanelEditor.FOTOS,
+                    PanelEditor.PEGATINAS,
+                    PanelEditor.PAPEL,
+                    PanelEditor.TEXTO,
+                ).forEach { panel ->
                     val activo = panelAbierto == panel
                     Box(
                         Modifier
                             .weight(1f)
-                            .background(if (activo) t.acento else t.papel)
-                            .clickable { panelAbierto = if (activo) PanelEditor.NINGUNO else panel }
+                            .background(if (activo) Charcoal else Paper)
+                            .clickable {
+                                limpiaSeleccion()
+                                panelAbierto = if (activo) PanelEditor.NINGUNO else panel
+                            }
                             .padding(vertical = 13.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            etiqueta,
-                            fontFamily = Cuerpo, fontWeight = FontWeight.Black, fontSize = 10.sp, letterSpacing = 0.5.sp,
-                            color = if (activo) t.sobreAcento else t.tinta, maxLines = 1,
+                            panel.etiqueta.uppercase(),
+                            fontFamily = Body, fontWeight = FontWeight.Black, fontSize = 10.sp, letterSpacing = 0.7.sp,
+                            color = if (activo) Paper else Charcoal, maxLines = 1,
                         )
                     }
                 }
             }
         }
 
-        // OVERLAY DE GOOGLE DRIVE (encima del editor: nunca desmonta PantEditor ni cancela la corrutina!)
+        // Gestor visual de páginas del álbum (al pulsar PÁG XX / YY ▾)
+        if (mostrarGestorPaginas) {
+            OverlayGestorPaginas(
+                album = album,
+                paginas = paginas,
+                paginaActualId = pagina.id,
+                tokenDrive = tokenDrive,
+                onElegirPagina = { pId ->
+                    limpiaSeleccion()
+                    panelAbierto = PanelEditor.NINGUNO
+                    paginaActualId = pId
+                    mostrarGestorPaginas = false
+                },
+                onNuevaPagina = {
+                    val n = RepositorioAltair.creaPagina(album.id)
+                    paginaActualId = n.id
+                    mostrarGestorPaginas = false
+                },
+                onCerrar = { mostrarGestorPaginas = false },
+            )
+        }
+
+        // Overlay completo de Google Drive (nunca desmonta PantEditor)
         if (mostrarDrivePicker) {
             PantDrive(
                 onVolver = { mostrarDrivePicker = false },
                 onElegirFoto = { driveId, nombre, miniaturaUrl ->
                     mostrarDrivePicker = false
-                    val slot = huecoObjetivo
-                    val paginaActual = pag ?: return@PantDrive
-                    // 1. Insertar AL INSTANTE la foto con su miniaturaUrl para que se vea en 0ms
-                    val capaInmediata = CapaFoto(
-                        driveId = driveId,
-                        nombreArchivo = nombre,
-                        miniaturaUrl = miniaturaUrl,
-                        hueco = slot,
-                    )
-                    val sinHueco = paginaActual.fotos.filterNot { it.hueco == slot && it.x < 0f }
-                    val actualizada = paginaActual.copy(fotos = sinHueco + capaInmediata)
-                    guardar(actualizada)
-                    // 2. Descargar en segundo plano a caché local para el PDF y acceso offline
-                    scope.launch {
-                        val cached = DriveAltair.descargaFotoCache(ctx, driveId, miniaturaUrl)
-                        if (cached != null) {
-                            val latest = RepositorioAltair.pagina(actualizada.id) ?: actualizada
-                            val conLocal = latest.copy(fotos = latest.fotos.map {
-                                if (it.id == capaInmediata.id) it.copy(rutaLocal = cached.absolutePath) else it
-                            })
-                            guardar(conLocal)
-                        }
-                    }
+                    insertaFotoDriveEnHueco(huecoObjetivo, driveId, nombre, miniaturaUrl)
                 },
             )
         }
+    }
+
+    // Editor de encuadre para el cuadro de foto seleccionado
+    val slotEncuadre = encuadrandoHuecoIdx
+    val huecoEncuadre = slotEncuadre?.let { pagina.disposicion.huecos.getOrNull(it) }
+    val fotoEncuadre = slotEncuadre?.let { idx -> pagina.fotos.firstOrNull { it.hueco == idx } }
+    if (slotEncuadre != null && huecoEncuadre != null && fotoEncuadre != null) {
+        val ratioSlot = (huecoEncuadre.ancho * album.formato.ratio) / huecoEncuadre.alto.coerceAtLeast(0.05f)
+        EditorEncuadreFoto(
+            foto = fotoEncuadre,
+            ratioHueco = ratioSlot,
+            tokenDrive = tokenDrive,
+            tituloContexto = "CUADRO #${slotEncuadre + 1} · ${pagina.disposicion.nombre}",
+            alGuardar = { enc ->
+                guardar(pagina.copy(fotos = pagina.fotos.map {
+                    if (it.id == fotoEncuadre.id) it.copy(encuadre = enc) else it
+                }))
+            },
+            alCerrar = { encuadrandoHuecoIdx = null },
+        )
     }
 
     if (mostrarCrearSticker) {
@@ -614,8 +868,277 @@ fun PantEditor(
                 mostrarCrearSticker = false
                 val nueva = CapaDecoracion(assetId = "custom:${creado.id}", x = 0.5f, y = 0.5f)
                 guardar(pagina.copy(decoraciones = pagina.decoraciones + nueva))
+                panelAbierto = PanelEditor.NINGUNO
                 decoSelId = nueva.id
             },
+        )
+    }
+}
+
+@Composable
+private fun PanelFotosRapidas(
+    tokenDrive: String,
+    onElegirMovil: () -> Unit,
+    onExplorarTodoDrive: () -> Unit,
+    onElegirArchivoDrive: (GoogleDrive.Archivo) -> Unit,
+) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val cambios = LaFamilia.cambios
+    val versionCache = CacheMiniaturasDrive.version
+    val conectado = DriveAltair.disponible(ctx)
+
+    val raizId = remember(cambios) { RepositorioAltair.carpetaRaizDriveId() }
+    val raizNombre = remember(cambios) { RepositorioAltair.carpetaRaizDriveNombre().substringAfterLast('/') }
+    val carpetasCache = remember(cambios) { RepositorioAltair.carpetasCacheDrive() }
+
+    val carpetasOpciones = remember(raizId, raizNombre, carpetasCache) {
+        buildList {
+            carpetasCache.forEach { add(it.id to it.nombre) }
+            if (raizId.isNotBlank() && none { it.first == raizId }) add(raizId to raizNombre)
+            if (isEmpty() && conectado) add("root" to "Mi unidad")
+        }
+    }
+
+    var carpetaSelId by remember(carpetasOpciones) { mutableStateOf(carpetasOpciones.firstOrNull()?.first.orEmpty()) }
+    var fotos by remember { mutableStateOf<List<GoogleDrive.Archivo>>(emptyList()) }
+    var cargando by remember { mutableStateOf(false) }
+
+    LaunchedEffect(carpetaSelId, conectado) {
+        if (carpetaSelId.isBlank()) {
+            fotos = emptyList()
+            return@LaunchedEffect
+        }
+        val idxLocal = CacheMiniaturasDrive.leeIndiceCache(ctx, carpetaSelId)
+        if (idxLocal != null) {
+            fotos = idxLocal.filter { !it.carpeta }
+            cargando = false
+        } else {
+            cargando = true
+        }
+        if (conectado) {
+            runCatching { DriveAltair.listarCarpeta(ctx, carpetaSelId) }.onSuccess { lista ->
+                fotos = lista.filter { !it.carpeta }
+                CacheMiniaturasDrive.guardaIndiceCache(ctx, carpetaSelId, lista)
+                if (tokenDrive.isNotBlank()) {
+                    scope.launch {
+                        for (a in lista.filter { !it.carpeta }.take(30)) {
+                            if (CacheMiniaturasDrive.miniaturaLocal(ctx, a.id) == null) {
+                                CacheMiniaturasDrive.cachearMiniatura(ctx, a, tokenDrive)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        cargando = false
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BotonAccionFoto("Galería del móvil ↑", destacado = true, modifier = Modifier.weight(1f), onClick = onElegirMovil)
+            BotonAccionFoto("Explorar todo Drive →", modifier = Modifier.weight(1f), onClick = onExplorarTodoDrive)
+        }
+
+        if (carpetasOpciones.isNotEmpty()) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(carpetasOpciones, key = { it.first }) { (id, nombre) ->
+                    ChipEditor(nombre, activo = carpetaSelId == id) { carpetaSelId = id }
+                }
+            }
+        }
+
+        if (!conectado) {
+            Text(
+                "Conecta Google Drive en Polaris → Ajustes para ver tus fotos de Drive aquí.",
+                fontFamily = Body, fontSize = 12.sp, color = Muted,
+            )
+        } else if (cargando && fotos.isEmpty()) {
+            Text("Cargando miniaturas de Drive…", fontFamily = Body, fontSize = 12.sp, color = Muted)
+        } else if (fotos.isEmpty()) {
+            Text(
+                "Sin fotos cacheadas en esta carpeta. Toca «Explorar todo Drive» o añade carpetas en Ajustes.",
+                fontFamily = Body, fontSize = 12.sp, color = Muted,
+            )
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(4),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.heightIn(max = 170.dp),
+            ) {
+                items(fotos, key = { it.id }) { foto ->
+                    val localThumb = remember(foto.id, versionCache) { CacheMiniaturasDrive.miniaturaLocal(ctx, foto.id) }
+                    val urlThumb = remember(foto.id, foto.miniatura) { DriveAltair.urlMiniatura(ctx, foto, 360) }
+                    val req = remember(localThumb, urlThumb, tokenDrive) {
+                        if (localThumb != null) {
+                            ImageRequest.Builder(ctx).data(localThumb).crossfade(false).build()
+                        } else {
+                            ImageRequest.Builder(ctx).data(urlThumb).apply {
+                                if (tokenDrive.isNotBlank()) addHeader("Authorization", "Bearer $tokenDrive")
+                            }.crossfade(true).build()
+                        }
+                    }
+                    Box(
+                        Modifier
+                            .aspectRatio(1f)
+                            .background(Paper)
+                            .border(1.dp, Line)
+                            .clickable { onElegirArchivoDrive(foto) }
+                    ) {
+                        AsyncImage(
+                            model = req,
+                            contentDescription = foto.nombre,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OverlayGestorPaginas(
+    album: Album,
+    paginas: List<PaginaAlbum>,
+    paginaActualId: String,
+    tokenDrive: String,
+    onElegirPagina: (String) -> Unit,
+    onNuevaPagina: () -> Unit,
+    onCerrar: () -> Unit,
+) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color(0xD90E1612))
+            .clickable(onClick = onCerrar)
+            .padding(horizontal = 16.dp, vertical = 28.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.84f)
+                .clickable(enabled = false) {}
+                .background(Paper)
+                .border(1.5.dp, Charcoal)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column {
+                    Etiqueta("MAPA DE PÁGINAS (${paginas.size})", color = Acento)
+                    Text(album.titulo, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Charcoal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    EnlaceRevista("+ Nueva", acento = true, onClick = onNuevaPagina)
+                    EnlaceRevista("Cerrar ✕", onClick = onCerrar)
+                }
+            }
+            Filete(1.dp, Line)
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                itemsIndexed(paginas, key = { _, p -> p.id }) { idx, pagItem ->
+                    val actual = pagItem.id == paginaActualId
+                    Column(
+                        Modifier
+                            .background(Crudo)
+                            .border(if (actual) 2.dp else 1.dp, if (actual) Acento else Line)
+                            .clickable { onElegirPagina(pagItem.id) }
+                            .padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        MiniaturaPagina(pagItem, album.formato, tokenDrive = tokenDrive, modifier = Modifier.fillMaxWidth())
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "PÁG %02d".format(idx + 1),
+                                fontFamily = Body, fontWeight = FontWeight.Black, fontSize = 10.sp,
+                                color = if (actual) Acento else Charcoal,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (idx > 0) {
+                                    Text("←", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Charcoal,
+                                        modifier = Modifier.clickable { RepositorioAltair.reordenaPagina(album.id, pagItem.id, -1) })
+                                }
+                                if (idx < paginas.lastIndex) {
+                                    Text("→", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Charcoal,
+                                        modifier = Modifier.clickable { RepositorioAltair.reordenaPagina(album.id, pagItem.id, +1) })
+                                }
+                                Text("⎘", fontSize = 12.sp, color = Acento,
+                                    modifier = Modifier.clickable { RepositorioAltair.duplicaPagina(pagItem) })
+                                if (paginas.size > 1) {
+                                    Text("✕", fontSize = 12.sp, color = Color(0xFFB43B2A),
+                                        modifier = Modifier.clickable {
+                                            RepositorioAltair.borraPagina(pagItem.id)
+                                        })
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BotonAccionFoto(
+    texto: String,
+    modifier: Modifier = Modifier,
+    destacado: Boolean = false,
+    peligro: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val bg = when {
+        destacado -> Acento
+        peligro -> Paper
+        else -> Crudo
+    }
+    val fg = when {
+        destacado -> SobreAcento
+        peligro -> Color(0xFFB43B2A)
+        else -> Charcoal
+    }
+    val brd = when {
+        destacado -> Acento
+        peligro -> Color(0xFFB43B2A)
+        else -> Line
+    }
+    Box(
+        modifier
+            .background(bg)
+            .border(1.dp, brd)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            texto,
+            fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = fg,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun ChipEditor(texto: String, activo: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .background(if (activo) AcentoBloque else Paper)
+            .border(1.dp, if (activo) AcentoBloque else Line)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    ) {
+        Text(
+            texto,
+            fontFamily = Body, fontWeight = if (activo) FontWeight.Bold else FontWeight.Medium,
+            fontSize = 11.sp, color = if (activo) SobreBloque else Charcoal, maxLines = 1,
         )
     }
 }
@@ -625,15 +1148,16 @@ private fun LienzoPaginaInteractivo(
     pagina: PaginaAlbum,
     formato: FormatoAlbum,
     tokenDrive: String,
+    huecoSelIdx: Int?,
     decoSelId: String?,
     textoSelId: String?,
-    onTocarHueco: (Int) -> Unit,
+    onTocarHuecoVacio: (Int) -> Unit,
+    onTocarHuecoConFoto: (Int) -> Unit,
     onSeleccionarDeco: (String) -> Unit,
     onTransformarDeco: (id: String, nx: Float, ny: Float, nuevaEscala: Float, nuevaRot: Float) -> Unit,
     onSeleccionarTexto: (String) -> Unit,
     onTransformarTexto: (id: String, nx: Float, ny: Float, nuevoSp: Float, nuevaRot: Float) -> Unit,
 ) {
-    val ctx = LocalContext.current
     val density = LocalDensity.current
     var canvasSize by remember { mutableStateOf(IntSize(1, 1)) }
 
@@ -646,7 +1170,7 @@ private fun LienzoPaginaInteractivo(
             .fillMaxWidth()
             .aspectRatio(formato.ratio)
             .background(bgColor)
-            .border(1.dp, Color(0x5516231D))
+            .border(1.dp, Charcoal.copy(alpha = 0.28f))
             .clipToBounds()
             .onSizeChanged { canvasSize = it }
     ) {
@@ -666,7 +1190,7 @@ private fun LienzoPaginaInteractivo(
                 }
                 PatronPapel.MARCO_EDITORIAL -> {
                     val pad = size.width * 0.035f
-                    drawRect(patColor, topLeft = Offset(pad, pad), size = androidx.compose.ui.geometry.Size(size.width - pad * 2, size.height - pad * 2), style = androidx.compose.ui.graphics.drawscope.Stroke(2f))
+                    drawRect(patColor, topLeft = Offset(pad, pad), size = Size(size.width - pad * 2, size.height - pad * 2), style = Stroke(2f))
                 }
                 else -> Unit
             }
@@ -685,10 +1209,12 @@ private fun LienzoPaginaInteractivo(
         val cw = canvasSize.width.coerceAtLeast(1).toFloat()
         val ch = canvasSize.height.coerceAtLeast(1).toFloat()
 
-        // Huecos de fotos de la disposición
+        // Huecos de fotos con renderizado fiel de encuadre (ImagenFotoEncuadrada)
         pagina.disposicion.huecos.forEachIndexed { idx, hueco ->
             val foto = pagina.fotos.firstOrNull { it.hueco == idx }
-            val file = foto?.let { DriveAltair.archivoLocalSiExiste(ctx, it) }
+            val tieneFoto = foto != null && (foto.driveId.isNotBlank() || foto.rutaLocal.isNotBlank() || foto.miniaturaUrl.isNotBlank())
+            val sel = huecoSelIdx == idx
+
             val px = (hueco.x * cw).roundToInt()
             val py = (hueco.y * ch).roundToInt()
             val pwDp = with(density) { (hueco.ancho * cw).toDp() }
@@ -699,41 +1225,33 @@ private fun LienzoPaginaInteractivo(
                     .offset { IntOffset(px, py) }
                     .size(pwDp, phDp)
                     .graphicsLayer { rotationZ = hueco.rotacion }
-                    .clickable { onTocarHueco(idx) }
+                    .then(if (sel) Modifier.border(2.5.dp, Acento) else Modifier)
+                    .clickable {
+                        if (tieneFoto) onTocarHuecoConFoto(idx) else onTocarHuecoVacio(idx)
+                    }
             ) {
                 val marco = if (foto?.marco?.isNotBlank() == true) MarcoFoto.de(foto.marco) else pagina.marcoPorDefecto
                 val boxMod = when (marco) {
                     MarcoFoto.PASPARTU -> Modifier.fillMaxSize().background(PASPARTU_CREMA).padding(5.dp)
-                    MarcoFoto.POLAROID -> Modifier.fillMaxSize().background(Color(0xFFFAF8F2)).border(1.dp, Color(0x2216231D)).padding(start = 5.dp, end = 5.dp, top = 5.dp, bottom = 18.dp)
+                    MarcoFoto.POLAROID -> Modifier.fillMaxSize().background(Color(0xFFFAF8F2)).border(1.dp, Color(0x2216231D))
+                        .padding(start = 5.dp, end = 5.dp, top = 5.dp, bottom = 18.dp)
                     MarcoFoto.FILM_35MM -> Modifier.fillMaxSize().background(Color(0xFF14181A)).padding(horizontal = 3.dp, vertical = 9.dp)
                     MarcoFoto.BORDE_TINTA -> Modifier.fillMaxSize().border(1.5.dp, inkColor)
                     MarcoFoto.SIN_MARCO -> Modifier.fillMaxSize()
                 }
                 Box(boxMod, contentAlignment = Alignment.Center) {
-                    val imgModel: Any? = when {
-                        file != null -> file
-                        foto != null && foto.miniaturaUrl.isNotBlank() -> {
-                            val hiRes = foto.miniaturaUrl.replace(Regex("=s\\d+$"), "=s1200")
-                            ImageRequest.Builder(ctx).data(hiRes).apply {
-                                if (tokenDrive.isNotBlank()) addHeader("Authorization", "Bearer $tokenDrive")
-                            }.crossfade(true).build()
-                        }
-                        foto != null && foto.driveId.isNotBlank() && DriveAltair.disponible(ctx) -> {
-                            val url = com.gonzalo.familia.NubeFamilia.gdrive(ctx).urlDescarga(foto.driveId)
-                            ImageRequest.Builder(ctx).data(url).apply {
-                                if (tokenDrive.isNotBlank()) addHeader("Authorization", "Bearer $tokenDrive")
-                            }.crossfade(true).build()
-                        }
-                        else -> null
-                    }
-                    if (imgModel != null) {
-                        AsyncImage(model = imgModel, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    if (tieneFoto && foto != null) {
+                        ImagenFotoEncuadrada(
+                            foto = foto,
+                            modifier = Modifier.fillMaxSize(),
+                            tokenDrive = tokenDrive,
+                        )
                     } else {
                         Box(
-                            Modifier.fillMaxSize().background(Color(0x182D7A62)).border(1.dp, Color(0x442D7A62)),
+                            Modifier.fillMaxSize().background(Acento.copy(alpha = 0.08f)).border(1.dp, Acento.copy(alpha = 0.3f)),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("+ FOTO", fontFamily = Cuerpo, fontWeight = FontWeight.Bold, fontSize = 10.sp, color = inkColor.copy(alpha = 0.55f))
+                            Text("+ FOTO", fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = 10.sp, color = inkColor.copy(alpha = 0.6f))
                         }
                     }
                 }
@@ -792,7 +1310,7 @@ private fun LienzoPaginaInteractivo(
                     .offset { IntOffset((curX * cw - wPx / 2f).roundToInt(), (curY * ch - hPx / 2f).roundToInt()) }
                     .size(wDp, hDp)
                     .graphicsLayer { rotationZ = curRot }
-                    .then(if (sel) Modifier.border(1.5.dp, Color(0xFF2D7A62)) else Modifier)
+                    .then(if (sel) Modifier.border(1.5.dp, Acento) else Modifier)
                     .clickable { onSeleccionarDeco(deco.id) }
                     .pointerInput(deco.id, cw, ch) {
                         detectTransformGestures { _, pan, zoom, rotation ->
@@ -822,7 +1340,7 @@ private fun LienzoPaginaInteractivo(
                     .offset { IntOffset((curX * cw - 60f).roundToInt(), (curY * ch - 18f).roundToInt()) }
                     .graphicsLayer { rotationZ = curRot }
                     .then(if (ct.fondoHex != 0L) Modifier.background(Color(ct.fondoHex)) else Modifier)
-                    .then(if (sel) Modifier.border(1.5.dp, Color(0xFF2D7A62)) else Modifier)
+                    .then(if (sel) Modifier.border(1.5.dp, Acento) else Modifier)
                     .clickable { onSeleccionarTexto(ct.id) }
                     .pointerInput(ct.id, cw, ch) {
                         detectTransformGestures { _, pan, zoom, rotation ->

@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.*
 import com.gonzalo.familia.LaFamilia
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
@@ -17,7 +18,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         LaFamilia.inicia(this)
-        TemaEstado.cargar(this)
+        Skin.cargar(this)
+        TemaAtrio.cargarGuardado(this)
         Actualizador.cargarEstado(this)
 
         setContent {
@@ -33,7 +35,11 @@ private sealed interface Pantalla {
     data class Ficha(val albumId: String) : Pantalla
     data class Editor(val albumId: String, val paginaId: String) : Pantalla
     data class ExportarPdf(val albumId: String) : Pantalla
-    data class Drive(val onElegirFoto: ((String, String, String) -> Unit)? = null) : Pantalla
+    data class Drive(
+        val onElegirFoto: ((String, String, String) -> Unit)? = null,
+        val onElegirCarpeta: ((String, String, String) -> Unit)? = null,
+        val tituloPersonalizado: String? = null,
+    ) : Pantalla
     data object Ajustes : Pantalla
 }
 
@@ -45,7 +51,16 @@ private fun AltairApp() {
     val actual = pila.last()
 
     LaunchedEffect(Unit) {
-        scope.launch { Actualizador.comprobar(ctx) }
+        launch(Dispatchers.IO) {
+            if (Skin.origenAtrio) TemaAtrio.refrescar(ctx)
+            Skin.sincronizarDesdeCuenta(ctx)
+        }
+        launch { Actualizador.comprobar(ctx) }
+        launch {
+            if (RepositorioAltair.cacheMiniaturasAuto()) {
+                CacheMiniaturasDrive.sincronizarCarpetasElegidas(ctx)
+            }
+        }
     }
 
     fun irA(p: Pantalla) { pila.add(p) }
@@ -61,7 +76,7 @@ private fun AltairApp() {
                 irA(Pantalla.Editor(id, primera.id))
             },
             onExportarAlbum = { id -> irA(Pantalla.ExportarPdf(id)) },
-            onAbrirDrive = { irA(Pantalla.Drive(null)) },
+            onAbrirDrive = { irA(Pantalla.Drive()) },
             onAbrirAjustes = { irA(Pantalla.Ajustes) },
         )
 
@@ -70,7 +85,7 @@ private fun AltairApp() {
             onVolver = ::volver,
             onEditarPagina = { albId, pagId -> irA(Pantalla.Editor(albId, pagId)) },
             onExportarPdf = { albId -> irA(Pantalla.ExportarPdf(albId)) },
-            onAbrirDrive = { irA(Pantalla.Drive(null)) },
+            onAbrirDrive = { irA(Pantalla.Drive()) },
         )
 
         is Pantalla.Editor -> PantEditor(
@@ -88,11 +103,34 @@ private fun AltairApp() {
         is Pantalla.Drive -> PantDrive(
             onVolver = ::volver,
             onElegirFoto = actual.onElegirFoto,
+            onElegirCarpeta = actual.onElegirCarpeta,
+            tituloPersonalizado = actual.tituloPersonalizado,
         )
 
         Pantalla.Ajustes -> PantAjustes(
             onVolver = ::volver,
-            onAbrirDrive = { irA(Pantalla.Drive(null)) },
+            onElegirCarpetaRaiz = {
+                irA(
+                    Pantalla.Drive(
+                        onElegirCarpeta = { id, _, ruta ->
+                            RepositorioAltair.guardaCarpetaRaizDrive(id, ruta)
+                        },
+                        tituloPersonalizado = "Carpeta de subida",
+                    )
+                )
+            },
+            onAnadirCarpetaCache = {
+                irA(
+                    Pantalla.Drive(
+                        onElegirCarpeta = { id, nombre, ruta ->
+                            RepositorioAltair.anadeCarpetaCacheDrive(CarpetaCacheDrive(id, nombre, ruta))
+                            scope.launch { CacheMiniaturasDrive.sincronizarCarpetasElegidas(ctx) }
+                        },
+                        tituloPersonalizado = "Añadir al caché",
+                    )
+                )
+            },
+            onExplorarDrive = { irA(Pantalla.Drive()) },
         )
     }
 }

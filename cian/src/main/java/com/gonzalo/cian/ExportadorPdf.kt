@@ -193,10 +193,10 @@ object ExportadorPdf {
             val rot = if (foto.rotacion != 0f) foto.rotacion else (hRef?.rotacion ?: 0f)
             val marco = if (foto.marco.isNotBlank()) MarcoFoto.de(foto.marco) else pagina.marcoPorDefecto
 
-            val bmp = DriveAltair.archivoLocalSiExiste(ctx, foto)?.let { decodificaEscalada(it, fw.toInt(), fh.toInt()) }
+            val bmp = DriveAltair.archivoLocalSiExiste(ctx, foto)?.let { decodificaConExif(it, fw.toInt(), fh.toInt()) }
             canvas.save()
             canvas.rotate(rot, fx + fw / 2f, fy + fh / 2f)
-            dibujaFotoConMarco(canvas, bmp, RectF(fx, fy, fx + fw, fy + fh), marco, inkColor)
+            dibujaFotoConMarco(canvas, bmp, RectF(fx, fy, fx + fw, fy + fh), marco, inkColor, foto.encuadre)
             canvas.restore()
             bmp?.recycle()
         }
@@ -284,7 +284,7 @@ object ExportadorPdf {
         }
     }
 
-    private fun dibujaFotoConMarco(canvas: Canvas, bmp: Bitmap?, rect: RectF, marco: MarcoFoto, inkColor: Int) {
+    private fun dibujaFotoConMarco(canvas: Canvas, bmp: Bitmap?, rect: RectF, marco: MarcoFoto, inkColor: Int, encuadre: EncuadreFoto = EncuadreFoto()) {
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         val inner = when (marco) {
             MarcoFoto.PASPARTU -> {
@@ -318,37 +318,11 @@ object ExportadorPdf {
         }
 
         if (bmp != null) {
-            val src = calculaCenterCrop(bmp.width, bmp.height, inner.width(), inner.height())
+            val src = calculaSrcRectEncuadre(bmp.width, bmp.height, inner.width(), inner.height(), encuadre)
             canvas.drawBitmap(bmp, src, inner, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
         } else {
             p.color = 0x221E6B75
             canvas.drawRect(inner, p)
         }
-    }
-
-    private fun calculaCenterCrop(bw: Int, bh: Int, dw: Float, dh: Float): Rect {
-        val ratioBmp = bw.toFloat() / max(1, bh)
-        val ratioDst = dw / max(1f, dh)
-        return if (ratioBmp > ratioDst) {
-            val nuevoAncho = (bh * ratioDst).toInt()
-            val x = (bw - nuevoAncho) / 2
-            Rect(x, 0, x + nuevoAncho, bh)
-        } else {
-            val nuevoAlto = (bw / ratioDst).toInt()
-            val y = (bh - nuevoAlto) / 2
-            Rect(0, y, bw, y + nuevoAlto)
-        }
-    }
-
-    private fun decodificaEscalada(archivo: File, reqW: Int, reqH: Int): Bitmap? {
-        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(archivo.absolutePath, opts)
-        var sample = 1
-        while (opts.outWidth / sample > max(400, reqW * 2) && opts.outHeight / sample > max(400, reqH * 2)) {
-            sample *= 2
-        }
-        return runCatching {
-            BitmapFactory.decodeFile(archivo.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
-        }.getOrNull()
     }
 }

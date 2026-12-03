@@ -1,9 +1,14 @@
 package com.gonzalo.cian
 
+import androidx.compose.ui.graphics.Color
+import com.gonzalo.familia.nucleo.GoogleDrive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class AltairTest {
 
@@ -20,6 +25,7 @@ class AltairTest {
             portadaDriveId = "gd_cover_1",
             carpetaDriveId = "gd_dir_kioto",
             carpetaDriveRuta = "Familia/Altair/Verano en Kioto",
+            encuadrePortada = EncuadreFoto(zoom = 1.75f, cx = 0.35f, cy = 0.62f),
             creadoEn = 1000L,
             actualizadoEn = 2000L,
         )
@@ -29,6 +35,7 @@ class AltairTest {
 
     @Test
     fun paginaConCapasIdaYVuelta() {
+        val enc = EncuadreFoto(zoom = 2.2f, cx = 0.42f, cy = 0.28f)
         val pag = PaginaAlbum(
             id = "pag_01",
             albumId = "alb_kioto",
@@ -39,7 +46,7 @@ class AltairTest {
             fondo = FondoPapel.CUADRICULA,
             marcoPorDefecto = MarcoFoto.POLAROID,
             fotos = listOf(
-                CapaFoto(id = "f1", driveId = "gd_1", nombreArchivo = "IMG_01.jpg", miniaturaUrl = "https://lh3/t1=s220", hueco = 0),
+                CapaFoto(id = "f1", driveId = "gd_1", nombreArchivo = "IMG_01.jpg", miniaturaUrl = "https://lh3/t1=s220", hueco = 0, encuadre = enc),
                 CapaFoto(id = "f2", driveId = "gd_2", nombreArchivo = "IMG_02.jpg", hueco = 1, rotacion = -4f),
             ),
             decoraciones = listOf(
@@ -59,6 +66,9 @@ class AltairTest {
         assertEquals(pag.marcoPorDefecto, restaurada.marcoPorDefecto)
         assertEquals(2, restaurada.fotos.size)
         assertEquals("https://lh3/t1=s220", restaurada.fotos[0].miniaturaUrl)
+        assertEquals(2.2f, restaurada.fotos[0].encuadre.zoom, 0.001f)
+        assertEquals(0.42f, restaurada.fotos[0].encuadre.cx, 0.001f)
+        assertEquals(0.28f, restaurada.fotos[0].encuadre.cy, 0.001f)
         assertEquals("gd_2", restaurada.fotos[1].driveId)
         assertEquals(2, restaurada.decoraciones.size)
         assertEquals("KIOTO", restaurada.decoraciones[0].texto)
@@ -66,6 +76,60 @@ class AltairTest {
         assertEquals(0.9f, restaurada.decoraciones[1].escalaY, 0.001f)
         assertEquals(1, restaurada.textos.size)
         assertEquals(EstiloTexto.MONO, restaurada.textos[0].estilo)
+    }
+
+    @Test
+    fun encuadreLimitaBordesYCalculaPlacement() {
+        val neutro = EncuadreFoto()
+        assertTrue(neutro.neutro)
+
+        // Foto apaisada 2000x1000 en hueco cuadrado 400x400, zoom 1x -> cubre todo sin bordes vacíos
+        val ajustadoMin = EncuadreFoto(zoom = 0.5f, cx = -0.3f, cy = 2.0f).ajustado(400f, 400f, 2000f, 1000f)
+        assertEquals(1.0f, ajustadoMin.zoom, 0.001f)
+        assertFalse(ajustadoMin.neutro && ajustadoMin.cx != 0.5f)
+        // Al colocar encuadre: izq <= 0, arr <= 0, der >= 400, aba >= 400
+        val col = colocarEncuadre(400f, 400f, 2000f, 1000f, ajustadoMin)
+        assertTrue(col[0] <= 0.01f)
+        assertTrue(col[1] <= 0.01f)
+        assertTrue(col[0] + col[2] >= 399.99f)
+        assertTrue(col[1] + col[3] >= 399.99f)
+
+        // Con zoom 2x se duplica la dimensión respecto al ajuste base (800 -> 1600 en apaisado 2:1)
+        val col2x = colocarEncuadre(400f, 400f, 2000f, 1000f, EncuadreFoto(zoom = 2f, cx = 0.5f, cy = 0.5f))
+        assertEquals(1600f, col2x[2], 0.1f)
+        assertEquals(800f, col2x[3], 0.1f)
+    }
+
+    @Test
+    fun cacheMiniaturasDriveGuardaYLeeIndiceEnArchivo() {
+        val tmp = kotlin.io.path.createTempFile("altair_idx_", ".json").toFile()
+        try {
+            val entrada = listOf(
+                GoogleDrive.Archivo(id = "dir_1", nombre = "Viaje Roma", carpeta = true),
+                GoogleDrive.Archivo(id = "img_1", nombre = "coliseo.jpg", carpeta = false, tamano = 123456L, mime = "image/jpeg", miniatura = "https://lh3/thumb=s220"),
+            )
+            CacheMiniaturasDrive.guardaIndiceEnArchivo(tmp, entrada)
+            val leido = CacheMiniaturasDrive.leeIndiceDeArchivo(tmp)
+            assertNotNull(leido)
+            assertEquals(2, leido!!.size)
+            assertTrue(leido[0].carpeta)
+            assertEquals("Viaje Roma", leido[0].nombre)
+            assertEquals("img_1", leido[1].id)
+            assertEquals(123456L, leido[1].tamano)
+            assertEquals("https://lh3/thumb=s220", leido[1].miniatura)
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    @Test
+    fun colorDeCodigoAceptaFormatosHex() {
+        assertEquals(Color(0xFF2D7A62L), colorDeCodigo("#2D7A62"))
+        assertEquals(Color(0xFF2D7A62L), colorDeCodigo("2d7a62"))
+        assertEquals(Color(0xFFAA5500L), colorDeCodigo("#A50"))
+        assertEquals(Color(0xFF16231DL), colorDeCodigo("8016231D"))
+        assertNull(colorDeCodigo("#12"))
+        assertNull(colorDeCodigo("ZZZZZZ"))
     }
 
     @Test

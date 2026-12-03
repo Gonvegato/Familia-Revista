@@ -13,7 +13,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -26,7 +25,6 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -36,7 +34,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.gonzalo.familia.LaFamilia
 import com.gonzalo.familia.Vibra
 import com.gonzalo.familia.apareceSegun
@@ -65,12 +62,16 @@ fun PantPrincipal(
     onAbrirAjustes: () -> Unit,
 ) {
     val t = LocalTonos.current
+    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val vista = LocalView.current
     val cambios = LaFamilia.cambios
     val todos = remember(cambios) { RepositorioAltair.albumes() }
     val viajes = remember(todos) { todos.filter { it.tipo == TipoAlbum.VIAJE } }
     val dias = remember(todos) { todos.filter { it.tipo == TipoAlbum.DIA || it.tipo == TipoAlbum.ESPECIAL } }
+
+    var tokenDrive by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { tokenDrive = DriveAltair.tokenValido(ctx) }
 
     val pagerState = rememberPagerState(initialPage = 0) { 5 }
     var asentada by remember { mutableIntStateOf(pagerState.settledPage) }
@@ -159,17 +160,15 @@ fun PantPrincipal(
         if (mostrarBuscar) {
             Row(
                 Modifier.fillMaxWidth().background(t.crudo).padding(horizontal = 20.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                OutlinedTextField(
-                    value = consulta,
-                    onValueChange = { consulta = it },
-                    placeholder = { Text("Buscar álbum o lugar…", fontSize = 13.sp) },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                )
-                EnlaceRevista("Cerrar", acento = true) { consulta = ""; mostrarBuscar = false }
+                Box(Modifier.weight(1f)) {
+                    CampoRevista("Buscar", consulta, "Álbum o lugar…") { consulta = it }
+                }
+                EnlaceRevista("Cerrar", acento = true, modifier = Modifier.padding(bottom = 10.dp)) {
+                    consulta = ""; mostrarBuscar = false
+                }
             }
             Filete(1.dp)
         }
@@ -184,7 +183,6 @@ fun PantPrincipal(
         // Banner si hay actualización nueva lista en Google Drive
         val nuevaVer = Actualizador.nueva
         if (nuevaVer != null) {
-            val ctx = LocalContext.current
             Row(
                 Modifier.fillMaxWidth().background(t.acento).clickable { Actualizador.instalarAhora(ctx) }
                     .padding(horizontal = 20.dp, vertical = 10.dp),
@@ -213,15 +211,16 @@ fun PantPrincipal(
             when (page) {
                 0 -> PaginaPortada(
                     albumes = filtrados,
+                    tokenDrive = tokenDrive,
                     onCrear = { mostrarCrear = true },
                     onAbrir = onAbrirAlbum,
                     onEditar = onEditarAlbum,
                     onExportar = onExportarAlbum,
                     onVerTodos = { scope.launch { pagerState.animateScrollToPage(1) } },
                 )
-                1 -> ListaAlbumesPagina("Álbumes · ${filtrados.size}", filtrados, onAbrirAlbum, onCrear = { mostrarCrear = true })
-                2 -> ListaAlbumesPagina("Viajes · ${viajes.size}", viajes, onAbrirAlbum, onCrear = { mostrarCrear = true })
-                3 -> ListaAlbumesPagina("Días chulos · ${dias.size}", dias, onAbrirAlbum, onCrear = { mostrarCrear = true })
+                1 -> ListaAlbumesPagina("Álbumes · ${filtrados.size}", filtrados, tokenDrive, onAbrirAlbum, onCrear = { mostrarCrear = true })
+                2 -> ListaAlbumesPagina("Viajes · ${viajes.size}", viajes, tokenDrive, onAbrirAlbum, onCrear = { mostrarCrear = true })
+                3 -> ListaAlbumesPagina("Días chulos · ${dias.size}", dias, tokenDrive, onAbrirAlbum, onCrear = { mostrarCrear = true })
                 4 -> PaginaCarreteResumen(onAbrirDrive = onAbrirDrive)
             }
         }
@@ -242,6 +241,7 @@ fun PantPrincipal(
 @Composable
 private fun PaginaPortada(
     albumes: List<Album>,
+    tokenDrive: String,
     onCrear: () -> Unit,
     onAbrir: (String) -> Unit,
     onEditar: (String) -> Unit,
@@ -262,6 +262,7 @@ private fun PaginaPortada(
                 CartelAlbumDestacado(
                     album = destacado,
                     numPaginas = RepositorioAltair.paginasDe(destacado.id).size,
+                    tokenDrive = tokenDrive,
                     onAbrir = { onAbrir(destacado.id) },
                     onEditar = { onEditar(destacado.id) },
                     onExportar = { onExportar(destacado.id) },
@@ -307,6 +308,7 @@ private fun PaginaPortada(
                         numero = "%02d".format(idx + 1),
                         album = alb,
                         numPaginas = RepositorioAltair.paginasDe(alb.id).size,
+                        tokenDrive = tokenDrive,
                         onClick = { onAbrir(alb.id) },
                     )
                     Filete(1.dp, t.linea)
@@ -320,14 +322,20 @@ private fun PaginaPortada(
 private fun CartelAlbumDestacado(
     album: Album,
     numPaginas: Int,
+    tokenDrive: String,
     onAbrir: () -> Unit,
     onEditar: () -> Unit,
     onExportar: () -> Unit,
 ) {
     val t = LocalTonos.current
-    val ctx = LocalContext.current
-    val portadaFile = remember(album.portadaLocal, album.portadaDriveId) {
-        DriveAltair.archivoLocalSiExiste(ctx, CapaFoto(driveId = album.portadaDriveId, rutaLocal = album.portadaLocal))
+    val tienePortada = album.portadaDriveId.isNotBlank() || album.portadaLocal.isNotBlank()
+    val capaPortada = remember(album.id, album.portadaDriveId, album.portadaLocal, album.encuadrePortada) {
+        CapaFoto(
+            id = "home_${album.id}",
+            driveId = album.portadaDriveId,
+            rutaLocal = album.portadaLocal,
+            encuadre = album.encuadrePortada,
+        )
     }
 
     Column(Modifier.fillMaxWidth()) {
@@ -338,11 +346,11 @@ private fun CartelAlbumDestacado(
                 .background(t.cabeceraFondo)
                 .clickable(onClick = onAbrir)
         ) {
-            if (portadaFile != null) {
-                AsyncImage(
-                    model = portadaFile,
-                    contentDescription = album.titulo,
-                    contentScale = ContentScale.Crop,
+            if (tienePortada) {
+                ImagenFotoEncuadrada(
+                    foto = capaPortada,
+                    tokenDrive = tokenDrive,
+                    descripcion = album.titulo,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -356,8 +364,12 @@ private fun CartelAlbumDestacado(
                 Modifier.align(Alignment.TopCenter).padding(top = 24.dp).size(134.dp, 178.dp),
                 grosor = 6.dp,
             ) {
-                if (portadaFile != null) {
-                    AsyncImage(model = portadaFile, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                if (tienePortada) {
+                    ImagenFotoEncuadrada(
+                        foto = capaPortada,
+                        tokenDrive = tokenDrive,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 } else {
                     Box(Modifier.fillMaxSize().background(t.acento), contentAlignment = Alignment.Center) {
                         VistaAssetDecoracion("estrella_altair", Modifier.size(56.dp), colorOverride = 0xFFF4EBD6)
@@ -398,6 +410,7 @@ private fun CartelAlbumDestacado(
 private fun ListaAlbumesPagina(
     tituloSeccion: String,
     albumes: List<Album>,
+    tokenDrive: String,
     onAbrir: (String) -> Unit,
     onCrear: () -> Unit,
 ) {
@@ -422,6 +435,7 @@ private fun ListaAlbumesPagina(
                     numero = "%02d".format(idx + 1),
                     album = alb,
                     numPaginas = RepositorioAltair.paginasDe(alb.id).size,
+                    tokenDrive = tokenDrive,
                     onClick = { onAbrir(alb.id) },
                 )
                 Filete(1.dp, t.linea)
@@ -432,11 +446,22 @@ private fun ListaAlbumesPagina(
 
 /** Fila limpia estilo `marfil/Secciones.kt` (`FilaLibro`): portada 84×112 sin bordes de caja, solo Filete debajo. */
 @Composable
-fun FilaAlbumEditorial(numero: String, album: Album, numPaginas: Int, onClick: () -> Unit) {
+fun FilaAlbumEditorial(
+    numero: String,
+    album: Album,
+    numPaginas: Int,
+    tokenDrive: String = "",
+    onClick: () -> Unit,
+) {
     val t = LocalTonos.current
-    val ctx = LocalContext.current
-    val portadaFile = remember(album.portadaLocal, album.portadaDriveId) {
-        DriveAltair.archivoLocalSiExiste(ctx, CapaFoto(driveId = album.portadaDriveId, rutaLocal = album.portadaLocal))
+    val tienePortada = album.portadaDriveId.isNotBlank() || album.portadaLocal.isNotBlank()
+    val capaPortada = remember(album.id, album.portadaDriveId, album.portadaLocal, album.encuadrePortada) {
+        CapaFoto(
+            id = "fila_${album.id}",
+            driveId = album.portadaDriveId,
+            rutaLocal = album.portadaLocal,
+            encuadre = album.encuadrePortada,
+        )
     }
     Row(
         Modifier
@@ -450,8 +475,8 @@ fun FilaAlbumEditorial(numero: String, album: Album, numPaginas: Int, onClick: (
             Modifier.size(80.dp, 108.dp).background(PASPARTU_CREMA).padding(4.dp),
             contentAlignment = Alignment.Center,
         ) {
-            if (portadaFile != null) {
-                AsyncImage(model = portadaFile, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            if (tienePortada) {
+                ImagenFotoEncuadrada(foto = capaPortada, tokenDrive = tokenDrive, modifier = Modifier.fillMaxSize())
             } else {
                 Box(Modifier.fillMaxSize().background(t.acento), contentAlignment = Alignment.Center) {
                     VistaAssetDecoracion("estrella_altair", Modifier.size(32.dp), colorOverride = 0xFFF4EBD6)
@@ -511,55 +536,31 @@ fun DialogoNuevoAlbum(
     var lugar by remember { mutableStateOf("") }
     var fecha by remember { mutableStateOf(LocalDate.now().format(DateTimeFormatter.ofPattern("MMM yyyy"))) }
     var tipo by remember { mutableStateOf(TipoAlbum.VIAJE) }
-    var formato by remember { mutableStateOf(FormatoAlbum.VERTICAL) }
+    var formato by remember { mutableStateOf(RepositorioAltair.formatoDefecto()) }
 
     AlertDialog(
         onDismissRequest = onCerrar,
         containerColor = t.papel,
+        shape = esquina(4.dp),
         title = {
-            Text("NUEVO ÁLBUM.", fontFamily = Grotesca, fontWeight = FontWeight.Black, fontSize = 24.sp, color = t.tinta)
+            NombreConPunto("Nuevo álbum", 28.sp, t.tinta)
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = titulo, onValueChange = { titulo = it },
-                    label = { Text("Título del álbum") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = lugar, onValueChange = { lugar = it },
-                    label = { Text("Lugar (opcional)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = fecha, onValueChange = { fecha = it },
-                    label = { Text("Fecha o temporada") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                )
-                Text("TIPO", fontFamily = Cuerpo, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = t.apagado)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TipoAlbum.entries.forEach { op ->
-                        val sel = tipo == op
-                        Box(
-                            Modifier.weight(1f).background(if (sel) t.acento else t.crudo).border(1.dp, t.tinta)
-                                .clickable { tipo = op }.padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(op.nombre, fontFamily = Cuerpo, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = if (sel) t.sobreAcento else t.tinta)
-                        }
-                    }
-                }
-                Text("FORMATO DE PÁGINA Y PDF", fontFamily = Cuerpo, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = t.apagado)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FormatoAlbum.entries.forEach { f ->
-                        val sel = formato == f
-                        Row(
-                            Modifier.fillMaxWidth().background(if (sel) t.acento else t.crudo).border(1.dp, t.tinta)
-                                .clickable { formato = f }.padding(horizontal = 12.dp, vertical = 9.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(f.nombre, fontFamily = Cuerpo, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = if (sel) t.sobreAcento else t.tinta)
-                            if (sel) Text("✓", color = t.sobreAcento, fontWeight = FontWeight.Black)
-                        }
-                    }
-                }
+                CampoRevista("Título", titulo, "Nombre del álbum") { titulo = it }
+                CampoRevista("Lugar", lugar, "Ciudad o escapada (opcional)") { lugar = it }
+                CampoRevista("Fecha", fecha, "Ej. Ago 2026") { fecha = it }
+                Spacer(Modifier.height(4.dp))
+                MagChoice(
+                    options = TipoAlbum.entries.map { it.nombre },
+                    selected = TipoAlbum.entries.indexOf(tipo).coerceAtLeast(0),
+                    label = "Tipo",
+                ) { idx -> tipo = TipoAlbum.entries[idx] }
+                MagChoice(
+                    options = FormatoAlbum.entries.map { it.etiquetaCorta },
+                    selected = FormatoAlbum.entries.indexOf(formato).coerceAtLeast(0),
+                    label = "Formato de página y PDF",
+                ) { idx -> formato = FormatoAlbum.entries[idx] }
             }
         },
         confirmButton = {

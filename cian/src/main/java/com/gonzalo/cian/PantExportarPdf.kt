@@ -2,7 +2,6 @@ package com.gonzalo.cian
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -17,98 +16,97 @@ import com.gonzalo.familia.LaFamilia
 import kotlinx.coroutines.launch
 
 /**
- * Pantalla de exportación a PDF de un álbum de Altair.
- * Respeta el formato del álbum (Vertical 3:4, Horizontal 4:3 o Cuadrado 1:1), permite elegir
- * calidad de impresión (300 DPI) o web, números de página y copia automática en Google Drive.
+ * Pantalla editorial de exportación a PDF de un álbum de Altair.
+ * Respeta el formato y el encuadre exacto de cada foto (Vertical 3:4, Horizontal 4:3 o Cuadrado 1:1),
+ * usa los valores por defecto de Ajustes y permite guardar una copia en Google Drive.
  */
 @Composable
 fun PantExportarPdf(
     albumId: String,
     onVolver: () -> Unit,
 ) {
-    val t = LocalTonos.current
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val cambios = LaFamilia.cambios
 
     val album = remember(albumId, cambios) { RepositorioAltair.album(albumId) }
     val paginas = remember(albumId, cambios) { RepositorioAltair.paginasDe(albumId) }
+    val driveDisponible = DriveAltair.disponible(ctx)
 
-    var altaCalidad by remember { mutableStateOf(true) }
+    var altaCalidad by remember { mutableStateOf(RepositorioAltair.pdfAltaCalidadDefecto()) }
     var mostrarNumeros by remember { mutableStateOf(true) }
-    var guardarEnDrive by remember { mutableStateOf(DriveAltair.disponible(ctx)) }
+    var guardarEnDrive by remember { mutableStateOf(driveDisponible && RepositorioAltair.pdfGuardarDriveDefecto()) }
     var exportando by remember { mutableStateOf(false) }
     var progreso by remember { mutableStateOf("") }
     var resultado by remember { mutableStateOf<ExportadorPdf.ResultadoPdf?>(null) }
     var error by remember { mutableStateOf("") }
 
-    Column(Modifier.fillMaxSize().background(t.papel)) {
+    Column(Modifier.fillMaxSize().background(Paper)) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .background(t.cabeceraFondo)
+                .background(Charcoal)
                 .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 20.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                "← VOLVER",
-                fontFamily = Cuerpo, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp,
-                color = t.cabeceraTinta,
-                modifier = Modifier.clickable(onClick = onVolver).padding(vertical = 4.dp),
-            )
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text("EXPORTAR PDF", fontFamily = Grotesca, fontWeight = FontWeight.Black, fontSize = 18.sp, color = t.cabeceraTinta)
-                Text(".", fontFamily = Grotesca, fontWeight = FontWeight.Black, fontSize = 18.sp, color = t.acentoBrillante)
-            }
-            Text("${paginas.size} PÁGS", fontFamily = Cuerpo, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = t.acentoBrillante)
+            EnlaceRevista("← Volver", color = Paper.copy(alpha = 0.85f), onClick = onVolver)
+            NombreConPunto("Exportar PDF", 22.sp, Paper)
+            Etiqueta("${paginas.size} PÁGS", color = AcentoCabecera)
         }
 
         if (album == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Álbum no encontrado", color = t.tinta)
+                Text("Álbum no encontrado", fontFamily = Body, color = Charcoal)
             }
             return
         }
 
-        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            // Resumen del álbum a exportar
+        Column(Modifier.fillMaxSize().padding(20.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Column(
-                Modifier.fillMaxWidth().background(t.crudo).border(1.5.dp, t.tinta).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                Modifier.fillMaxWidth().background(Crudo).border(1.dp, Line).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text("ÁLBUM LISTO PARA IMPRENTA", fontFamily = Cuerpo, fontWeight = FontWeight.ExtraBold, fontSize = 10.sp, color = t.acento, letterSpacing = 1.sp)
-                Text(album.titulo.uppercase(), fontFamily = Grotesca, fontWeight = FontWeight.Black, fontSize = 24.sp, color = t.tinta)
+                Etiqueta("ÁLBUM LISTO PARA IMPRENTA", color = Acento)
+                Text(album.titulo, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 26.sp, color = Charcoal)
                 Text(
-                    "${paginas.size} páginas · Formato ${album.formato.nombre} (${album.formato.pdfAnchoPt}×${album.formato.pdfAltoPt} pt)",
-                    fontFamily = Cuerpo, fontSize = 12.sp, color = t.apagado,
+                    "${paginas.size} páginas · ${album.formato.nombre} (${album.formato.pdfAnchoPt}×${album.formato.pdfAltoPt} pt)",
+                    fontFamily = Body, fontSize = 13.sp, color = Muted,
                 )
             }
 
-            // Opciones editoriales
-            Column(Modifier.fillMaxWidth().background(t.crudo).border(1.dp, t.tinta)) {
-                FilaOpcionPdf("Calidad de exportación", if (altaCalidad) "IMPRESIÓN (2x)" else "LIGERO (1x)") {
-                    altaCalidad = !altaCalidad
-                }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(t.linea))
-                FilaOpcionPdf("Numerar páginas (ALTAIR · 01/N)", if (mostrarNumeros) "SÍ" else "NO") {
-                    mostrarNumeros = !mostrarNumeros
-                }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(t.linea))
-                FilaOpcionPdf(
-                    "Guardar copia en Drive (/PDFs)",
-                    if (!DriveAltair.disponible(ctx)) "DRIVE OFF" else if (guardarEnDrive) "SÍ" else "NO",
+            Column(Modifier.fillMaxWidth()) {
+                Fila(
+                    titulo = "Alta calidad (300 ppp)",
+                    descripcion = if (altaCalidad) "Resolución completa de impresión (2×)." else "PDF más ligero (1×) para enviar rápido.",
                 ) {
-                    if (DriveAltair.disponible(ctx)) guardarEnDrive = !guardarEnDrive
+                    Interruptor(altaCalidad) { altaCalidad = it }
+                }
+                Filete(0.75.dp, Line)
+                Fila(
+                    titulo = "Numerar páginas",
+                    descripcion = "Incluye el pie «ALTAIR · 01/${paginas.size}» en cada hoja.",
+                ) {
+                    Interruptor(mostrarNumeros) { mostrarNumeros = it }
+                }
+                Filete(0.75.dp, Line)
+                Fila(
+                    titulo = "Subir copia a Google Drive",
+                    descripcion = if (driveDisponible) "Se guardará en /PDFs dentro de la carpeta del álbum." else "Conecta Drive en Polaris → Ajustes para activar.",
+                ) {
+                    Interruptor(guardarEnDrive && driveDisponible) {
+                        if (driveDisponible) guardarEnDrive = it
+                    }
                 }
             }
 
-            BotonEditorial(
+            BotonC(
                 texto = if (exportando) progreso.ifBlank { "Generando PDF…" } else "Generar PDF ahora",
                 flecha = if (exportando) "…" else "↓",
-                primario = true,
-                habilitado = !exportando && paginas.isNotEmpty(),
+                fondo = AcentoBloque,
+                letra = SobreBloque,
+                enabled = !exportando && paginas.isNotEmpty(),
                 onClick = {
                     scope.launch {
                         exportando = true; error = ""; resultado = null
@@ -117,7 +115,7 @@ fun PantExportarPdf(
                                 ctx = ctx,
                                 album = album,
                                 paginas = paginas,
-                                opciones = ExportadorPdf.OpcionesPdf(altaCalidad, mostrarNumeros, guardarEnDrive),
+                                opciones = ExportadorPdf.OpcionesPdf(altaCalidad, mostrarNumeros, guardarEnDrive && driveDisponible),
                                 onProgreso = { progreso = it },
                             )
                         }.onSuccess {
@@ -131,49 +129,34 @@ fun PantExportarPdf(
             )
 
             if (error.isNotBlank()) {
-                Text(error, fontFamily = Cuerpo, fontSize = 12.sp, color = Color(0xFFB9382C))
+                Text(error, fontFamily = Body, fontSize = 12.sp, color = Color(0xFFB43B2A))
             }
 
             resultado?.let { res ->
                 Column(
-                    Modifier.fillMaxWidth().background(t.arena).border(1.5.dp, t.tinta).padding(16.dp),
+                    Modifier.fillMaxWidth().background(Crudo).border(1.5.dp, Charcoal).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text("PDF GENERADO CON ÉXITO", fontFamily = Cuerpo, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, color = t.acento)
+                    Etiqueta("PDF GENERADO CON ÉXITO", color = Acento)
                     Text(
                         "${res.archivo.name} (${res.paginas} págs · ${res.archivo.length() / 1024} KB)" +
                             if (res.subidoADrive) "\n✓ Copia subida a tu carpeta de Google Drive." else "",
-                        fontFamily = Cuerpo, fontSize = 13.sp, color = t.tinta,
+                        fontFamily = Body, fontSize = 13.sp, color = Charcoal,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(Modifier.weight(1f)) {
-                            BotonEditorial("Abrir", flecha = "↗", primario = false) {
+                            BotonC("Abrir", flecha = "↗", fondo = Charcoal, letra = Paper) {
                                 ExportadorPdf.abrirPdf(ctx, res.archivo)
                             }
                         }
                         Box(Modifier.weight(1f)) {
-                            BotonEditorial("Compartir", flecha = "→", primario = true) {
+                            BotonC("Compartir", flecha = "→", fondo = AcentoBloque, letra = SobreBloque) {
                                 ExportadorPdf.compartirPdf(ctx, res.archivo, album.titulo)
                             }
                         }
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun FilaOpcionPdf(titulo: String, valor: String, onClick: () -> Unit) {
-    val t = LocalTonos.current
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 14.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(titulo, fontFamily = Cuerpo, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = t.tinta)
-        Box(Modifier.background(t.arena).border(1.dp, t.tinta).padding(horizontal = 8.dp, vertical = 4.dp)) {
-            Text(valor, fontFamily = Cuerpo, fontWeight = FontWeight.ExtraBold, fontSize = 10.sp, color = t.acento)
         }
     }
 }

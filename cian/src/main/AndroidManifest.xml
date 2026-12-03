@@ -17,6 +17,7 @@
         <package android:name="com.gonzalo.cobre" />
         <package android:name="com.gonzalo.ammit" />
         <package android:name="com.gonzalo.atlas" />
+        <provider android:authorities="com.gonzalo.gamerate.tema" />
     </queries>
 
     <application

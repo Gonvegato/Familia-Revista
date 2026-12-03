@@ -197,6 +197,26 @@ enum class EstiloTexto(val id: String, val nombre: String) {
     }
 }
 
+/** Encuadre de una imagen dentro de su cuadro: zoom >= 1 y centro normalizado (0..1) que cubre el hueco sin bordes vacíos. */
+data class EncuadreFoto(val zoom: Float = 1f, val cx: Float = 0.5f, val cy: Float = 0.5f) {
+    val neutro: Boolean get() = zoom == 1f && cx == 0.5f && cy == 0.5f
+
+    fun ajustado(w: Float, h: Float, iw: Float, ih: Float): EncuadreFoto {
+        val z = zoom.coerceIn(ZOOM_MIN, ZOOM_MAX)
+        val (dw, dh) = tamanoEncuadre(w, h, iw, ih, z)
+        fun lim(c: Float, hueco: Float, d: Float): Float {
+            val m = (hueco / 2f) / d.coerceAtLeast(1f)
+            return if (m >= 0.5f) 0.5f else c.coerceIn(m, 1f - m)
+        }
+        return EncuadreFoto(z, lim(cx, w, dw), lim(cy, h, dh))
+    }
+
+    companion object {
+        const val ZOOM_MIN = 1f
+        const val ZOOM_MAX = 6f
+    }
+}
+
 /** Foto colocada en una página (en un hueco de plantilla o en posición libre). */
 data class CapaFoto(
     val id: String = UUID.randomUUID().toString().take(8),
@@ -211,11 +231,13 @@ data class CapaFoto(
     val alto: Float = 0.40f,
     val rotacion: Float = 0f,
     val marco: String = "", // vacío = usa el marco por defecto de la página
+    val encuadre: EncuadreFoto = EncuadreFoto(),
 ) {
     fun aMapa(): Map<String, Any?> = mapOf(
         "id" to id, "gd" to driveId, "n" to nombreArchivo, "l" to rutaLocal, "th" to miniaturaUrl,
         "h" to hueco, "x" to x.toDouble(), "y" to y.toDouble(),
         "w" to ancho.toDouble(), "ht" to alto.toDouble(), "r" to rotacion.toDouble(), "m" to marco,
+        "ez" to encuadre.zoom.toDouble(), "ecx" to encuadre.cx.toDouble(), "ecy" to encuadre.cy.toDouble(),
     )
 
     companion object {
@@ -232,6 +254,11 @@ data class CapaFoto(
             alto = (m["ht"] as? Number)?.toFloat() ?: 0.40f,
             rotacion = (m["r"] as? Number)?.toFloat() ?: 0f,
             marco = m["m"].comoTexto(),
+            encuadre = EncuadreFoto(
+                zoom = ((m["ez"] as? Number)?.toFloat() ?: 1f).coerceIn(EncuadreFoto.ZOOM_MIN, EncuadreFoto.ZOOM_MAX),
+                cx = ((m["ecx"] as? Number)?.toFloat() ?: 0.5f).coerceIn(0f, 1f),
+                cy = ((m["ecy"] as? Number)?.toFloat() ?: 0.5f).coerceIn(0f, 1f),
+            ),
         )
     }
 }
@@ -372,6 +399,7 @@ data class Album(
     val formato: FormatoAlbum = FormatoAlbum.VERTICAL,
     val portadaDriveId: String = "",
     val portadaLocal: String = "",
+    val encuadrePortada: EncuadreFoto = EncuadreFoto(),
     val carpetaDriveId: String = "",
     val carpetaDriveRuta: String = "",
     val creadoEn: Long = System.currentTimeMillis(),
@@ -387,6 +415,9 @@ data class Album(
         "formato" to formato.id,
         "portadaGd" to portadaDriveId,
         "portadaLoc" to portadaLocal,
+        "pz" to encuadrePortada.zoom.toDouble(),
+        "pcx" to encuadrePortada.cx.toDouble(),
+        "pcy" to encuadrePortada.cy.toDouble(),
         "dirGd" to carpetaDriveId,
         "dirRuta" to carpetaDriveRuta,
         "creado" to creadoEn,
@@ -405,6 +436,11 @@ data class Album(
             formato = FormatoAlbum.de(m["formato"].comoTexto()),
             portadaDriveId = m["portadaGd"].comoTexto(),
             portadaLocal = m["portadaLoc"].comoTexto(),
+            encuadrePortada = EncuadreFoto(
+                zoom = ((m["pz"] as? Number)?.toFloat() ?: 1f).coerceIn(EncuadreFoto.ZOOM_MIN, EncuadreFoto.ZOOM_MAX),
+                cx = ((m["pcx"] as? Number)?.toFloat() ?: 0.5f).coerceIn(0f, 1f),
+                cy = ((m["pcy"] as? Number)?.toFloat() ?: 0.5f).coerceIn(0f, 1f),
+            ),
             carpetaDriveId = m["dirGd"].comoTexto(),
             carpetaDriveRuta = m["dirRuta"].comoTexto(),
             creadoEn = m["creado"].comoLong(),
