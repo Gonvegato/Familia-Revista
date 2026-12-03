@@ -28,6 +28,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.gonzalo.familia.LaFamilia
 import kotlinx.coroutines.launch
 
@@ -45,6 +47,7 @@ fun PantFicha(
     onEditarPagina: (albumId: String, paginaId: String) -> Unit,
     onExportarPdf: (String) -> Unit,
     onAbrirDrive: () -> Unit,
+    onHojearAlbum: (String) -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -60,6 +63,8 @@ fun PantFicha(
     var mostrarDrivePortada by remember { mutableStateOf(false) }
     var mostrarEditarDatos by remember { mutableStateOf(false) }
     var confirmarBorrar by remember { mutableStateOf(false) }
+    var mostrarBorradorMagico by remember { mutableStateOf(false) }
+    var callbackCarpetaBorrador by remember { mutableStateOf<((String, String) -> Unit)?>(null) }
 
     val pickerPortadaMovil = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val a = album ?: return@rememberLauncherForActivityResult
@@ -220,6 +225,18 @@ fun PantFicha(
                             },
                         )
 
+                        Row(Modifier.fillMaxWidth()) {
+                            BotonSuave(
+                                texto = "📖 Hojear libro",
+                                modifier = Modifier.weight(1f),
+                            ) { onHojearAlbum(album.id) }
+                            BotonSuave(
+                                texto = "✦ Borrador mágico",
+                                modifier = Modifier.weight(1f),
+                                peligro = true,
+                            ) { mostrarBorradorMagico = true }
+                        }
+
                         // Rejilla dura de 3 cifras
                         Row(Modifier.fillMaxWidth()) {
                             BloqueCifra(paginas.size.toString(), "Páginas", Modifier.weight(1f))
@@ -266,6 +283,8 @@ fun PantFicha(
                             pagina = pag,
                             formato = album.formato,
                             tokenDrive = tokenDrive,
+                            filtroAlbum = album.filtroAlbum,
+                            album = album,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Row(
@@ -356,7 +375,25 @@ fun PantFicha(
                         )
 
                         Spacer(Modifier.height(6.dp))
+                        MagChoice(
+                            options = FiltroFoto.entries.map { it.nombre },
+                            selected = FiltroFoto.entries.indexOf(album.filtroAlbum).coerceAtLeast(0),
+                            label = "Filtro de color del álbum",
+                        ) { idx ->
+                            RepositorioAltair.guardaAlbum(album.copy(filtroAlbum = FiltroFoto.entries[idx]))
+                        }
                         Filete(1.dp, Line)
+                        MagLink(
+                            text = "Borrador mágico automático",
+                            sub = "ORDENA POR FECHA EXIF Y CREA MAPA DE RUTA GPS",
+                            accent = true,
+                            onClick = { mostrarBorradorMagico = true },
+                        )
+                        MagLink(
+                            text = "Hojear álbum en modo libro",
+                            sub = "LECTURA A PANTALLA COMPLETA Y PLIEGOS DOBLES",
+                            onClick = { onHojearAlbum(album.id) },
+                        )
                         MagLink(
                             text = "Explorar carpeta en Google Drive",
                             sub = if (DriveAltair.disponible(ctx)) "SUBIDA AUTOMÁTICA ACTIVA" else "CONECTA DRIVE EN POLARIS → AJUSTES",
@@ -478,6 +515,35 @@ fun PantFicha(
                 TextButton(onClick = { confirmarBorrar = false }) { Text("Cancelar", color = Muted) }
             },
         )
+    }
+
+    if (mostrarBorradorMagico) {
+        DialogoBorradorMagico(
+            album = album,
+            onElegirCarpetaDrive = { cb -> callbackCarpetaBorrador = cb },
+            onCompletado = { primeraId ->
+                mostrarBorradorMagico = false
+                onEditarPagina(album.id, primeraId)
+            },
+            onCerrar = { mostrarBorradorMagico = false },
+        )
+    }
+
+    if (callbackCarpetaBorrador != null) {
+        Dialog(
+            onDismissRequest = { callbackCarpetaBorrador = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            PantDrive(
+                onVolver = { callbackCarpetaBorrador = null },
+                onElegirCarpeta = { id, nombre, _ ->
+                    val cb = callbackCarpetaBorrador
+                    callbackCarpetaBorrador = null
+                    cb?.invoke(id, nombre)
+                },
+                tituloPersonalizado = "Carpeta para borrador",
+            )
+        }
     }
 }
 

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <files-path name="pdfs" path="pdfs/" />
+    <files-path name="laminas" path="laminas/" />
     <cache-path name="altair_cache" path="altair_fotos/" />
 </paths>

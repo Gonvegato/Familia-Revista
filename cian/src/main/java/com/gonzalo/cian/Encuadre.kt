@@ -159,10 +159,12 @@ fun ImagenFotoEncuadrada(
     modifier: Modifier = Modifier,
     tokenDrive: String = "",
     descripcion: String? = null,
+    filtro: FiltroFoto = foto.filtro,
     onMedidas: ((Float, Float) -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     val modelo = modeloImagenFoto(foto, tokenDrive)
+    val cf = remember(filtro) { colorFilterCompose(filtro) }
     var medidas by remember(foto.id, foto.rutaLocal, foto.driveId) {
         val f = (DriveAltair.archivoLocalSiExiste(ctx, foto) ?: CacheMiniaturasDrive.miniaturaLocal(ctx, foto.driveId))
         mutableStateOf(f?.let { medidasFoto(it) })
@@ -178,6 +180,7 @@ fun ImagenFotoEncuadrada(
             model = modelo,
             contentDescription = descripcion,
             contentScale = ContentScale.Crop,
+            colorFilter = cf,
             onSuccess = { res ->
                 val d = res.result.drawable
                 if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0) {
@@ -206,6 +209,7 @@ fun ImagenFotoEncuadrada(
             model = req,
             contentDescription = descripcion,
             contentScale = ContentScale.FillBounds,
+            colorFilter = cf,
             modifier = Modifier
                 .requiredSize(with(d) { dw.toDp() }, with(d) { dh.toDp() })
                 .offset { IntOffset((izq + dw / 2f - w / 2f).roundToInt(), (arr + dh / 2f - h / 2f).roundToInt()) },

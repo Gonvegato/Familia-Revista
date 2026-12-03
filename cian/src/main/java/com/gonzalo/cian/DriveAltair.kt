@@ -112,10 +112,15 @@ object DriveAltair {
             }
         }
 
+        val meta = leerMetadatosExif(archivoLocal)
         CapaFoto(
             driveId = driveId,
             nombreArchivo = nombreOriginal,
             rutaLocal = archivoLocal.absolutePath,
+            fechaExifMs = meta.fechaMs,
+            tieneGps = meta.tieneGps,
+            lat = meta.lat,
+            lon = meta.lon,
         )
     }
 

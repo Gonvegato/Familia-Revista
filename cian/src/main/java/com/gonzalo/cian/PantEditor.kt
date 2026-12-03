@@ -2,12 +2,17 @@ package com.gonzalo.cian
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateRotation
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -15,7 +20,10 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -23,17 +31,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -45,8 +53,15 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.gonzalo.familia.LaFamilia
+import com.gonzalo.familia.Vibra
 import com.gonzalo.familia.nucleo.GoogleDrive
+import com.gonzalo.familia.pasoDePagina
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
+import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 private enum class PanelEditor(val etiqueta: String) {
@@ -58,20 +73,22 @@ private enum class PanelEditor(val etiqueta: String) {
     TEXTO("Texto"),
 }
 
+private enum class SubMenuFoto { NINGUNO, MARCO, FORMA, FILTRO, FECHA }
+
 private val COLORES_DECORACION = listOf(
     0xFF2D7A62L, 0xFF1E6B75L, 0xFFB43B2AL, 0xFFC45335L,
     0xFF7A4E8CL, 0xFFB8861BL, 0xFF16231DL, 0xFFF4EBD6L,
 )
 
 /**
- * Editor de páginas de Altair — rediseño editorial limpio 0.3.0:
+ * Editor de páginas de Altair — 0.4.0:
+ *  - Cambio fluido entre páginas deslizando horizontalmente (`HorizontalPager` + `pasoDePagina` + `Vibra.tic`),
+ *    con bordes asomando de las páginas vecinas e indicadores interactivos.
+ *  - 47 disposiciones de página filtrables por categoría (1 foto, 2, 3, 4, 5+ y Especiales).
  *  - Exclusión mutua estricta: nunca se apilan dos paneles a la vez.
- *  - Al tocar un cuadro con foto aparece una única barra (`Encuadrar`, `Cambiar`, `Marco`, `Quitar`) y
- *    `Encuadrar` abre `EditorEncuadreFoto` a pantalla completa con la proporción exacta del hueco.
- *  - Al tocar un cuadro vacío (o la pestaña `Fotos`) se muestran al instante las miniaturas cacheadas de
- *    las carpetas elegidas en Ajustes junto a la galería del móvil y el explorador completo de Drive.
- *  - Pegatinas con 2 dedos (pellizcar + girar), texto/color editable y ancho/alto independientes en pestaña limpia.
+ *  - Encuadre por cuadro (`EditorEncuadreFoto`), fotos cacheadas instantáneas y gestos de 1/2 dedos sin conflicto con el pager.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PantEditor(
     albumId: String,
@@ -80,26 +97,35 @@ fun PantEditor(
     onExportarPdf: (String) -> Unit,
 ) {
     val ctx = LocalContext.current
+    val vista = LocalView.current
     val scope = rememberCoroutineScope()
     val cambios = LaFamilia.cambios
 
+    var revLocal by remember { mutableIntStateOf(0) }
     val album = remember(albumId, cambios) { RepositorioAltair.album(albumId) }
-    val paginas = remember(albumId, cambios) { RepositorioAltair.paginasDe(albumId) }
-    var paginaActualId by remember { mutableStateOf(paginaIdInicial) }
-
-    val paginaRemota = remember(paginaActualId, paginas) {
-        paginas.firstOrNull { it.id == paginaActualId } ?: paginas.firstOrNull()
+    val paginasBase = remember(albumId, cambios, revLocal) { RepositorioAltair.paginasDe(albumId) }
+    val paginasOptimizadas = remember(albumId) { mutableStateMapOf<String, PaginaAlbum>() }
+    val paginas = paginasBase.map { base ->
+        val opt = paginasOptimizadas[base.id]
+        if (opt != null && opt.actualizadaEn >= base.actualizadaEn) opt else base
     }
-    var pag by remember(paginaRemota?.id, paginaRemota?.actualizadaEn) { mutableStateOf(paginaRemota) }
-    LaunchedEffect(paginaRemota) { if (paginaRemota != null) pag = paginaRemota }
+
+    val idxInicial = remember(albumId, paginaIdInicial) {
+        paginasBase.indexOfFirst { it.id == paginaIdInicial }.coerceAtLeast(0)
+    }
+    val pagerState = rememberPagerState(initialPage = idxInicial) { paginas.size.coerceAtLeast(1) }
 
     var tokenDrive by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { tokenDrive = DriveAltair.tokenValido(ctx) }
 
     // Estado UI sin apilamientos
     var panelAbierto by remember { mutableStateOf(PanelEditor.NINGUNO) }
+    var catDisposicion by remember { mutableStateOf(CategoriaDisposicion.TODAS) }
     var huecoSelIdx by remember { mutableStateOf<Int?>(null) }
-    var mostrarMarcosFoto by remember { mutableStateOf(false) }
+    var subMenuFoto by remember { mutableStateOf(SubMenuFoto.NINGUNO) }
+    var permutandoDesdeHueco by remember { mutableStateOf<Int?>(null) }
+    var editarRutaAbierto by remember { mutableStateOf(false) }
+    var exportandoLamina by remember { mutableStateOf(false) }
     var decoSelId by remember { mutableStateOf<String?>(null) }
     var tabSticker by remember { mutableIntStateOf(0) } // 0 Tamaño y giro · 1 Texto y color
     var textoSelId by remember { mutableStateOf<String?>(null) }
@@ -114,45 +140,109 @@ fun PantEditor(
     var nuevoTexto by remember { mutableStateOf("") }
     var nuevoEstiloTexto by remember { mutableStateOf(EstiloTexto.GROTESCA) }
 
+    val undoMap = remember(albumId) { mutableStateMapOf<String, List<PaginaAlbum>>() }
+    val redoMap = remember(albumId) { mutableStateMapOf<String, List<PaginaAlbum>>() }
+    var ultimoSnapMs by remember(albumId) { mutableLongStateOf(0L) }
+
     fun limpiaSeleccion() {
         huecoSelIdx = null
-        mostrarMarcosFoto = false
+        subMenuFoto = SubMenuFoto.NINGUNO
+        permutandoDesdeHueco = null
         decoSelId = null
         textoSelId = null
     }
 
-    fun guardar(nueva: PaginaAlbum) {
-        pag = nueva
-        RepositorioAltair.guardaPagina(nueva)
+    var asentadaPrev by remember { mutableIntStateOf(idxInicial) }
+    LaunchedEffect(pagerState.settledPage) {
+        if (pagerState.settledPage != asentadaPrev) {
+            asentadaPrev = pagerState.settledPage
+            limpiaSeleccion()
+            panelAbierto = PanelEditor.NINGUNO
+            Vibra.tic(vista)
+        }
+    }
+    LaunchedEffect(paginas.size) {
+        if (paginas.isNotEmpty() && pagerState.currentPage >= paginas.size) {
+            pagerState.scrollToPage(paginas.lastIndex)
+        }
+    }
+
+    fun guardar(nueva: PaginaAlbum, registrarUndo: Boolean = true) {
+        val prev = paginasOptimizadas[nueva.id] ?: paginasBase.firstOrNull { it.id == nueva.id }
+        val ahora = System.currentTimeMillis()
+        if (registrarUndo && prev != null && prev != nueva) {
+            val pila = undoMap[nueva.id].orEmpty()
+            if (pila.isEmpty() || ahora - ultimoSnapMs > 350L) {
+                undoMap[nueva.id] = (pila + prev).takeLast(25)
+                ultimoSnapMs = ahora
+            }
+            redoMap[nueva.id] = emptyList()
+        }
+        val act = nueva.copy(actualizadaEn = ahora)
+        paginasOptimizadas[act.id] = act
+        RepositorioAltair.guardaPagina(act)
+    }
+
+    val paginaActual = paginas.getOrNull(pagerState.currentPage.coerceIn(0, (paginas.size - 1).coerceAtLeast(0)))
+
+    fun deshacer() {
+        val p = paginaActual ?: return
+        val pila = undoMap[p.id].orEmpty()
+        if (pila.isEmpty()) return
+        val anterior = pila.last()
+        undoMap[p.id] = pila.dropLast(1)
+        redoMap[p.id] = (redoMap[p.id].orEmpty() + p).takeLast(25)
+        guardar(anterior, registrarUndo = false)
+        Vibra.tic(vista)
+    }
+
+    fun rehacer() {
+        val p = paginaActual ?: return
+        val pila = redoMap[p.id].orEmpty()
+        if (pila.isEmpty()) return
+        val siguiente = pila.last()
+        redoMap[p.id] = pila.dropLast(1)
+        undoMap[p.id] = (undoMap[p.id].orEmpty() + p).takeLast(25)
+        guardar(siguiente, registrarUndo = false)
+        Vibra.tic(vista)
     }
 
     fun insertaFotoDriveEnHueco(slot: Int, driveId: String, nombre: String, miniaturaUrl: String) {
-        val paginaActual = pag ?: return
+        val pObjetivo = paginaActual ?: return
         val capaInmediata = CapaFoto(
             driveId = driveId,
             nombreArchivo = nombre,
             miniaturaUrl = miniaturaUrl,
             hueco = slot,
         )
-        val sinHueco = paginaActual.fotos.filterNot { it.hueco == slot && it.x < 0f }
-        val actualizada = paginaActual.copy(fotos = sinHueco + capaInmediata)
+        val sinHueco = pObjetivo.fotos.filterNot { it.hueco == slot && it.x < 0f }
+        val actualizada = pObjetivo.copy(fotos = sinHueco + capaInmediata)
         guardar(actualizada)
         val totalHuecos = actualizada.disposicion.huecos.size.coerceAtLeast(1)
         huecoObjetivo = (slot + 1) % totalHuecos
         scope.launch {
             val cached = DriveAltair.descargaFotoCache(ctx, driveId, miniaturaUrl)
             if (cached != null) {
-                val latest = RepositorioAltair.pagina(actualizada.id) ?: actualizada
+                val meta = withContext(Dispatchers.IO) { leerMetadatosExif(cached) }
+                val latest = paginasOptimizadas[actualizada.id] ?: RepositorioAltair.pagina(actualizada.id) ?: actualizada
                 val conLocal = latest.copy(fotos = latest.fotos.map {
-                    if (it.id == capaInmediata.id) it.copy(rutaLocal = cached.absolutePath) else it
+                    if (it.id == capaInmediata.id) {
+                        it.copy(
+                            rutaLocal = cached.absolutePath,
+                            fechaExifMs = if (meta.fechaMs > 0L) meta.fechaMs else it.fechaExifMs,
+                            tieneGps = meta.tieneGps,
+                            lat = meta.lat,
+                            lon = meta.lon,
+                        )
+                    } else it
                 })
-                guardar(conLocal)
+                guardar(conLocal, registrarUndo = false)
             }
         }
     }
 
     val pickerGaleria = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
-        val p = pag ?: return@rememberLauncherForActivityResult
+        val p = paginaActual ?: return@rememberLauncherForActivityResult
         val a = album ?: return@rememberLauncherForActivityResult
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
         scope.launch {
@@ -170,14 +260,14 @@ fun PantEditor(
         }
     }
 
-    if (album == null || pag == null) {
+    if (album == null || paginaActual == null) {
         Box(Modifier.fillMaxSize().background(Paper), contentAlignment = Alignment.Center) {
             BotonC("Volver", modifier = Modifier.width(180.dp), onClick = onVolver)
         }
         return
     }
 
-    val pagina = pag!!
+    val pagina = paginaActual
     val idxPagina = paginas.indexOfFirst { it.id == pagina.id }.coerceAtLeast(0)
 
     Box(Modifier.fillMaxSize()) {
@@ -206,7 +296,7 @@ fun PantEditor(
                             .clickable(enabled = idxPagina > 0) {
                                 limpiaSeleccion()
                                 panelAbierto = PanelEditor.NINGUNO
-                                paginaActualId = paginas[idxPagina - 1].id
+                                scope.launch { pagerState.animateScrollToPage((idxPagina - 1).coerceAtLeast(0)) }
                             }
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     )
@@ -230,7 +320,7 @@ fun PantEditor(
                             .clickable(enabled = idxPagina < paginas.lastIndex) {
                                 limpiaSeleccion()
                                 panelAbierto = PanelEditor.NINGUNO
-                                paginaActualId = paginas[idxPagina + 1].id
+                                scope.launch { pagerState.animateScrollToPage((idxPagina + 1).coerceAtMost(paginas.lastIndex)) }
                             }
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     )
@@ -243,13 +333,70 @@ fun PantEditor(
                                 limpiaSeleccion()
                                 panelAbierto = PanelEditor.NINGUNO
                                 val n = RepositorioAltair.creaPagina(album.id)
-                                paginaActualId = n.id
+                                revLocal++
+                                scope.launch {
+                                    yield()
+                                    val nuevoIdx = RepositorioAltair.paginasDe(album.id).indexOfFirst { it.id == n.id }
+                                    if (nuevoIdx >= 0) pagerState.animateScrollToPage(nuevoIdx)
+                                }
                             }
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
 
-                EnlaceRevista("PDF →", color = AcentoCabecera) { onExportarPdf(album.id) }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val puedeDeshacer = undoMap[pagina.id].orEmpty().isNotEmpty()
+                    val puedeRehacer = redoMap[pagina.id].orEmpty().isNotEmpty()
+                    Text(
+                        "↶",
+                        fontFamily = Grotesca,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 16.sp,
+                        color = if (puedeDeshacer) Paper else Paper.copy(alpha = 0.28f),
+                        modifier = Modifier
+                            .clickable(enabled = puedeDeshacer) { deshacer() }
+                            .padding(horizontal = 3.dp, vertical = 2.dp),
+                    )
+                    Text(
+                        "↷",
+                        fontFamily = Grotesca,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 16.sp,
+                        color = if (puedeRehacer) Paper else Paper.copy(alpha = 0.28f),
+                        modifier = Modifier
+                            .clickable(enabled = puedeRehacer) { rehacer() }
+                            .padding(horizontal = 3.dp, vertical = 2.dp),
+                    )
+                    Text(
+                        if (exportandoLamina) "…" else "↗",
+                        fontFamily = Grotesca,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 15.sp,
+                        color = AcentoCabecera,
+                        modifier = Modifier
+                            .clickable(enabled = !exportandoLamina) {
+                                exportandoLamina = true
+                                scope.launch {
+                                    runCatching {
+                                        val f = ExportadorPdf.exportarPaginaImagen(
+                                            ctx = ctx,
+                                            album = album,
+                                            pagina = pagina,
+                                            numeroPagina = idxPagina + 1,
+                                            totalPaginas = paginas.size,
+                                        )
+                                        ExportadorPdf.compartirPaginaImagen(ctx, f, album.titulo)
+                                    }
+                                    exportandoLamina = false
+                                }
+                            }
+                            .padding(horizontal = 3.dp, vertical = 2.dp),
+                    )
+                    EnlaceRevista("PDF →", color = AcentoCabecera) { onExportarPdf(album.id) }
+                }
             }
 
             if (DriveAltair.estadoSubida.isNotBlank()) {
@@ -258,77 +405,205 @@ fun PantEditor(
                 }
             }
 
-            // ESCENARIO CENTRAL DEL LIENZO
-            Box(
+            if (permutandoDesdeHueco != null) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(AcentoBloque)
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "⇄ Toca otro cuadro para permutar con #${permutandoDesdeHueco!! + 1}",
+                        fontFamily = Body,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        color = SobreBloque,
+                    )
+                    EnlaceRevista("Cancelar", color = SobreBloque) { permutandoDesdeHueco = null }
+                }
+            } else if (pagina.disposicion.especial == EspecialPagina.MAPA_RUTA) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(Crudo)
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "🗺 ITINERARIO GPS (${pagina.paradasRuta.size} paradas)",
+                        fontFamily = Body,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        color = Charcoal,
+                    )
+                    EnlaceRevista("Editar ruta →", acento = true) { editarRutaAbierto = true }
+                }
+            }
+
+            // ESCENARIO CENTRAL DESLIZABLE ENTRE PÁGINAS (HorizontalPager + pasoDePagina)
+            Column(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .background(Sand.copy(alpha = 0.5f))
-                    .clickable {
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                         limpiaSeleccion()
                         panelAbierto = PanelEditor.NINGUNO
                     }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                contentAlignment = Alignment.Center,
+                    .padding(vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                LienzoPaginaInteractivo(
-                    pagina = pagina,
-                    formato = album.formato,
-                    tokenDrive = tokenDrive,
-                    huecoSelIdx = huecoSelIdx,
-                    decoSelId = decoSelId,
-                    textoSelId = textoSelId,
-                    onTocarHuecoVacio = { h ->
-                        limpiaSeleccion()
-                        huecoObjetivo = h
-                        panelAbierto = PanelEditor.FOTOS
-                    },
-                    onTocarHuecoConFoto = { h ->
-                        val estabaSel = huecoSelIdx == h
-                        limpiaSeleccion()
-                        if (!estabaSel) {
-                            huecoSelIdx = h
-                            huecoObjetivo = h
-                            panelAbierto = PanelEditor.NINGUNO
+                HorizontalPager(
+                    state = pagerState,
+                    key = { pos -> paginas.getOrNull(pos)?.id ?: "pag_$pos" },
+                    beyondViewportPageCount = 1,
+                    flingBehavior = pasoDePagina(pagerState),
+                    contentPadding = PaddingValues(horizontal = 18.dp),
+                    pageSpacing = 12.dp,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                ) { pageIdx ->
+                    val pageModel = paginas.getOrNull(pageIdx)
+                    if (pageModel != null) {
+                        val esActiva = pageIdx == pagerState.currentPage
+                        fun permutarHuecos(origen: Int, destino: Int) {
+                            if (origen == destino) {
+                                permutandoDesdeHueco = null
+                                return
+                            }
+                            val base = paginasOptimizadas[pageModel.id] ?: pageModel
+                            val fotoA = base.fotos.firstOrNull { it.hueco == origen && it.x < 0f }
+                            val fotoB = base.fotos.firstOrNull { it.hueco == destino && it.x < 0f }
+                            val otras = base.fotos.filterNot { (it.hueco == origen || it.hueco == destino) && it.x < 0f }
+                            val nuevas = buildList {
+                                addAll(otras)
+                                if (fotoA != null) add(fotoA.copy(hueco = destino))
+                                if (fotoB != null) add(fotoB.copy(hueco = origen))
+                            }
+                            val act = base.copy(fotos = nuevas)
+                            guardar(act)
+                            Vibra.tic(vista)
+                            permutandoDesdeHueco = null
+                            huecoSelIdx = if (act.fotos.any { it.hueco == destino && it.x < 0f }) destino else null
                         }
-                    },
-                    onSeleccionarDeco = { id ->
-                        huecoSelIdx = null
-                        mostrarMarcosFoto = false
-                        textoSelId = null
-                        panelAbierto = PanelEditor.NINGUNO
-                        decoSelId = id
-                    },
-                    onTransformarDeco = { id, nx, ny, nuevaEscala, nuevaRot ->
-                        val act = pagina.copy(decoraciones = pagina.decoraciones.map {
-                            if (it.id == id) it.copy(
-                                x = nx.coerceIn(0.02f, 0.98f),
-                                y = ny.coerceIn(0.02f, 0.98f),
-                                escala = nuevaEscala.coerceIn(0.35f, 3.0f),
-                                rotacion = nuevaRot,
-                            ) else it
-                        })
-                        guardar(act)
-                    },
-                    onSeleccionarTexto = { id ->
-                        huecoSelIdx = null
-                        mostrarMarcosFoto = false
-                        decoSelId = null
-                        panelAbierto = PanelEditor.NINGUNO
-                        textoSelId = id
-                    },
-                    onTransformarTexto = { id, nx, ny, nuevoSp, nuevaRot ->
-                        val act = pagina.copy(textos = pagina.textos.map {
-                            if (it.id == id) it.copy(
-                                x = nx.coerceIn(0.05f, 0.95f),
-                                y = ny.coerceIn(0.05f, 0.95f),
-                                tamanoSp = nuevoSp.coerceIn(10f, 48f),
-                                rotacion = nuevaRot,
-                            ) else it
-                        })
-                        guardar(act)
-                    },
-                )
+                        Box(
+                            Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            LienzoPaginaInteractivo(
+                                album = album,
+                                pagina = pageModel,
+                                formato = album.formato,
+                                tokenDrive = tokenDrive,
+                                huecoSelIdx = if (esActiva) huecoSelIdx else null,
+                                decoSelId = if (esActiva) decoSelId else null,
+                                textoSelId = if (esActiva) textoSelId else null,
+                                onEditarMapa = {
+                                    if (esActiva) editarRutaAbierto = true
+                                    else scope.launch { pagerState.animateScrollToPage(pageIdx) }
+                                },
+                                onTocarHuecoVacio = { h ->
+                                    if (esActiva) {
+                                        if (permutandoDesdeHueco != null) {
+                                            permutarHuecos(permutandoDesdeHueco!!, h)
+                                        } else {
+                                            limpiaSeleccion()
+                                            huecoObjetivo = h
+                                            panelAbierto = PanelEditor.FOTOS
+                                        }
+                                    } else {
+                                        scope.launch { pagerState.animateScrollToPage(pageIdx) }
+                                    }
+                                },
+                                onTocarHuecoConFoto = { h ->
+                                    if (esActiva) {
+                                        if (permutandoDesdeHueco != null) {
+                                            permutarHuecos(permutandoDesdeHueco!!, h)
+                                        } else {
+                                            val estabaSel = huecoSelIdx == h
+                                            limpiaSeleccion()
+                                            if (!estabaSel) {
+                                                huecoSelIdx = h
+                                                huecoObjetivo = h
+                                                panelAbierto = PanelEditor.NINGUNO
+                                            }
+                                        }
+                                    } else {
+                                        scope.launch { pagerState.animateScrollToPage(pageIdx) }
+                                    }
+                                },
+                                onSeleccionarDeco = { id ->
+                                    if (!esActiva) scope.launch { pagerState.animateScrollToPage(pageIdx) }
+                                    huecoSelIdx = null
+                                    subMenuFoto = SubMenuFoto.NINGUNO
+                                    permutandoDesdeHueco = null
+                                    textoSelId = null
+                                    panelAbierto = PanelEditor.NINGUNO
+                                    decoSelId = id
+                                },
+                                onTransformarDeco = { id, nx, ny, nuevaEscala, nuevaRot ->
+                                    val base = paginasOptimizadas[pageModel.id] ?: pageModel
+                                    val act = base.copy(decoraciones = base.decoraciones.map {
+                                        if (it.id == id) it.copy(
+                                            x = nx.coerceIn(0.02f, 0.98f),
+                                            y = ny.coerceIn(0.02f, 0.98f),
+                                            escala = nuevaEscala.coerceIn(0.35f, 3.0f),
+                                            rotacion = nuevaRot,
+                                        ) else it
+                                    })
+                                    guardar(act)
+                                },
+                                onSeleccionarTexto = { id ->
+                                    if (!esActiva) scope.launch { pagerState.animateScrollToPage(pageIdx) }
+                                    huecoSelIdx = null
+                                    subMenuFoto = SubMenuFoto.NINGUNO
+                                    permutandoDesdeHueco = null
+                                    decoSelId = null
+                                    panelAbierto = PanelEditor.NINGUNO
+                                    textoSelId = id
+                                },
+                                onTransformarTexto = { id, nx, ny, nuevoSp, nuevaRot ->
+                                    val base = paginasOptimizadas[pageModel.id] ?: pageModel
+                                    val act = base.copy(textos = base.textos.map {
+                                        if (it.id == id) it.copy(
+                                            x = nx.coerceIn(0.05f, 0.95f),
+                                            y = ny.coerceIn(0.05f, 0.95f),
+                                            tamanoSp = nuevoSp.coerceIn(10f, 48f),
+                                            rotacion = nuevaRot,
+                                        ) else it
+                                    })
+                                    guardar(act)
+                                },
+                            )
+                        }
+                    }
+                }
+
+                // Indicadores discretos de página cuando hay varias páginas
+                if (paginas.size in 2..16) {
+                    Row(
+                        Modifier.padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        paginas.forEachIndexed { idx, pDot ->
+                            val activa = idx == idxPagina
+                            Box(
+                                Modifier
+                                    .size(if (activa) 18.dp else 6.dp, 6.dp)
+                                    .clip(CircleShape)
+                                    .background(if (activa) Acento else Charcoal.copy(alpha = 0.25f))
+                                    .clickable {
+                                        limpiaSeleccion()
+                                        panelAbierto = PanelEditor.NINGUNO
+                                        scope.launch { pagerState.animateScrollToPage(idx) }
+                                    }
+                            )
+                        }
+                    }
+                }
             }
 
             // ZONA CONTEXTUAL EXCLUSIVA (nunca se apilan dos paneles)
@@ -353,41 +628,151 @@ fun PantEditor(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Etiqueta("CUADRO #${slotIdx + 1}", color = Acento)
-                            EnlaceRevista("Listo ✓") { limpiaSeleccion() }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                EnlaceRevista("Cambiar foto", acento = true) {
+                                    limpiaSeleccion()
+                                    huecoObjetivo = slotIdx
+                                    panelAbierto = PanelEditor.FOTOS
+                                }
+                                EnlaceRevista("Listo ✓") { limpiaSeleccion() }
+                            }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             BotonAccionFoto("✥ Encuadrar", destacado = true, modifier = Modifier.weight(1.1f)) {
                                 encuadrandoHuecoIdx = slotIdx
                             }
-                            BotonAccionFoto("⇄ Cambiar", modifier = Modifier.weight(1f)) {
-                                limpiaSeleccion()
-                                huecoObjetivo = slotIdx
-                                panelAbierto = PanelEditor.FOTOS
-                            }
-                            BotonAccionFoto("▢ Marco", destacado = mostrarMarcosFoto, modifier = Modifier.weight(0.95f)) {
-                                mostrarMarcosFoto = !mostrarMarcosFoto
+                            if (pagina.disposicion.huecos.size > 1) {
+                                BotonAccionFoto(
+                                    "⇄ Permutar",
+                                    destacado = permutandoDesdeHueco == slotIdx,
+                                    modifier = Modifier.weight(1.05f),
+                                ) {
+                                    permutandoDesdeHueco = if (permutandoDesdeHueco == slotIdx) null else slotIdx
+                                }
                             }
                             BotonAccionFoto("✕ Quitar", peligro = true, modifier = Modifier.weight(0.9f)) {
                                 guardar(pagina.copy(fotos = pagina.fotos.filterNot { it.hueco == slotIdx }))
                                 limpiaSeleccion()
                             }
                         }
-                        if (mostrarMarcosFoto) {
-                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                val marcoActual = fotoSel.marco
-                                ChipEditor("Por defecto", activo = marcoActual.isBlank()) {
-                                    guardar(pagina.copy(fotos = pagina.fotos.map {
-                                        if (it.id == fotoSel.id) it.copy(marco = "") else it
-                                    }))
-                                }
-                                MarcoFoto.entries.forEach { m ->
-                                    ChipEditor(m.nombre, activo = marcoActual == m.id) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            BotonAccionFoto(
+                                "▢ Marco",
+                                destacado = subMenuFoto == SubMenuFoto.MARCO,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                subMenuFoto = if (subMenuFoto == SubMenuFoto.MARCO) SubMenuFoto.NINGUNO else SubMenuFoto.MARCO
+                            }
+                            BotonAccionFoto(
+                                "◠ Forma",
+                                destacado = subMenuFoto == SubMenuFoto.FORMA,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                subMenuFoto = if (subMenuFoto == SubMenuFoto.FORMA) SubMenuFoto.NINGUNO else SubMenuFoto.FORMA
+                            }
+                            BotonAccionFoto(
+                                "◐ Filtro",
+                                destacado = subMenuFoto == SubMenuFoto.FILTRO,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                subMenuFoto = if (subMenuFoto == SubMenuFoto.FILTRO) SubMenuFoto.NINGUNO else SubMenuFoto.FILTRO
+                            }
+                            BotonAccionFoto(
+                                "📅 Fecha",
+                                destacado = subMenuFoto == SubMenuFoto.FECHA,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                subMenuFoto = if (subMenuFoto == SubMenuFoto.FECHA) SubMenuFoto.NINGUNO else SubMenuFoto.FECHA
+                            }
+                        }
+                        when (subMenuFoto) {
+                            SubMenuFoto.MARCO -> {
+                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    val marcoActual = fotoSel.marco
+                                    ChipEditor("Por defecto", activo = marcoActual.isBlank()) {
                                         guardar(pagina.copy(fotos = pagina.fotos.map {
-                                            if (it.id == fotoSel.id) it.copy(marco = m.id) else it
+                                            if (it.id == fotoSel.id) it.copy(marco = "") else it
                                         }))
+                                    }
+                                    MarcoFoto.entries.forEach { m ->
+                                        ChipEditor(m.nombre, activo = marcoActual == m.id) {
+                                            guardar(pagina.copy(fotos = pagina.fotos.map {
+                                                if (it.id == fotoSel.id) it.copy(marco = m.id) else it
+                                            }))
+                                        }
+                                    }
+                                    ChipEditor("Toda la pág.", activo = false) {
+                                        val mEff = if (marcoActual.isNotBlank()) MarcoFoto.de(marcoActual) else pagina.marcoPorDefecto
+                                        guardar(
+                                            pagina.copy(
+                                                marcoPorDefecto = mEff,
+                                                fotos = pagina.fotos.map { it.copy(marco = "") },
+                                            )
+                                        )
                                     }
                                 }
                             }
+                            SubMenuFoto.FORMA -> {
+                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    FormaFoto.entries.forEach { fm ->
+                                        ChipEditor(fm.nombre, activo = fotoSel.forma == fm) {
+                                            guardar(pagina.copy(fotos = pagina.fotos.map {
+                                                if (it.id == fotoSel.id) it.copy(forma = fm) else it
+                                            }))
+                                        }
+                                    }
+                                    ChipEditor("Toda la pág.", activo = false) {
+                                        guardar(pagina.copy(fotos = pagina.fotos.map { it.copy(forma = fotoSel.forma) }))
+                                    }
+                                }
+                            }
+                            SubMenuFoto.FILTRO -> {
+                                val activoFiltro = filtroEfectivo(fotoSel, album.filtroAlbum)
+                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    FiltroFoto.entries.forEach { fl ->
+                                        ChipEditor(fl.nombre, activo = activoFiltro == fl) {
+                                            guardar(pagina.copy(fotos = pagina.fotos.map {
+                                                if (it.id == fotoSel.id) it.copy(filtro = fl) else it
+                                            }))
+                                        }
+                                    }
+                                    ChipEditor("Todo el álbum", activo = false) {
+                                        RepositorioAltair.guardaAlbum(album.copy(filtroAlbum = activoFiltro))
+                                        guardar(pagina.copy(fotos = pagina.fotos.map { it.copy(filtro = FiltroFoto.ORIGINAL) }))
+                                    }
+                                }
+                            }
+                            SubMenuFoto.FECHA -> {
+                                val msExif = remember(fotoSel.id, fotoSel.fechaExifMs, fotoSel.rutaLocal) {
+                                    if (fotoSel.fechaExifMs > 0L) fotoSel.fechaExifMs
+                                    else DriveAltair.archivoLocalSiExiste(ctx, fotoSel)?.let { leerMetadatosExif(it).fechaMs } ?: 0L
+                                }
+                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    val tieneSello = fotoSel.selloFechaTexto.isNotBlank()
+                                    ChipEditor(
+                                        if (tieneSello) "Sello '90s ✓" else "Sello '90s",
+                                        activo = tieneSello,
+                                    ) {
+                                        val texto = if (tieneSello) "" else formatearSelloRetro(msExif.takeIf { it > 0L } ?: System.currentTimeMillis())
+                                        guardar(pagina.copy(fotos = pagina.fotos.map {
+                                            if (it.id == fotoSel.id) it.copy(
+                                                selloFechaTexto = texto,
+                                                fechaExifMs = if (msExif > 0L) msExif else it.fechaExifMs,
+                                            ) else it
+                                        }))
+                                    }
+                                    if (msExif > 0L) {
+                                        val fechaBonita = formatearFechaLegible(msExif)
+                                        ChipEditor("Fecha EXIF al pie", activo = pagina.pie == fechaBonita) {
+                                            guardar(pagina.copy(pie = fechaBonita))
+                                        }
+                                    }
+                                }
+                            }
+                            SubMenuFoto.NINGUNO -> Unit
                         }
                     }
                 }
@@ -418,7 +803,25 @@ fun PantEditor(
                                 color = Acento, letterSpacing = 0.8.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (pagina.decoraciones.size > 1) {
+                                    Text(
+                                        "↓ ATRÁS",
+                                        fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = 10.sp, color = Muted,
+                                        modifier = Modifier.clickable {
+                                            val movida = listOf(decoSel) + pagina.decoraciones.filterNot { it.id == decoSel.id }
+                                            guardar(pagina.copy(decoraciones = movida))
+                                        }.padding(4.dp),
+                                    )
+                                    Text(
+                                        "↑ FRENTE",
+                                        fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = 10.sp, color = Charcoal,
+                                        modifier = Modifier.clickable {
+                                            val movida = pagina.decoraciones.filterNot { it.id == decoSel.id } + decoSel
+                                            guardar(pagina.copy(decoraciones = movida))
+                                        }.padding(4.dp),
+                                    )
+                                }
                                 Text(
                                     "ELIMINAR",
                                     fontFamily = Body, fontWeight = FontWeight.Black, fontSize = 10.sp, color = Color(0xFFB43B2A),
@@ -526,7 +929,25 @@ fun PantEditor(
                         Filete(1.5.dp, Charcoal)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Etiqueta("TEXTO LIBRE · PELLIZCA PARA ESCALAR Y GIRAR", color = Acento)
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (pagina.textos.size > 1) {
+                                    Text(
+                                        "↓ ATRÁS",
+                                        fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = 10.sp, color = Muted,
+                                        modifier = Modifier.clickable {
+                                            val movida = listOf(txtSel) + pagina.textos.filterNot { it.id == txtSel.id }
+                                            guardar(pagina.copy(textos = movida))
+                                        }.padding(4.dp),
+                                    )
+                                    Text(
+                                        "↑ FRENTE",
+                                        fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = 10.sp, color = Charcoal,
+                                        modifier = Modifier.clickable {
+                                            val movida = pagina.textos.filterNot { it.id == txtSel.id } + txtSel
+                                            guardar(pagina.copy(textos = movida))
+                                        }.padding(4.dp),
+                                    )
+                                }
                                 Text(
                                     "BORRAR",
                                     fontFamily = Body, fontWeight = FontWeight.Black, fontSize = 10.sp, color = Color(0xFFB43B2A),
@@ -564,10 +985,11 @@ fun PantEditor(
                 }
 
                 panelAbierto != PanelEditor.NINGUNO -> {
+                    val alturaPanel = if (panelAbierto == PanelEditor.DISPOSICION) 340.dp else 285.dp
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 285.dp)
+                            .heightIn(max = alturaPanel)
                             .background(Crudo)
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -576,7 +998,7 @@ fun PantEditor(
                             Etiqueta(
                                 when (panelAbierto) {
                                     PanelEditor.FOTOS -> "AÑADIR FOTO AL CUADRO #${huecoObjetivo + 1}"
-                                    PanelEditor.DISPOSICION -> "DISEÑO DE PÁGINA (12 PLANTILLAS)"
+                                    PanelEditor.DISPOSICION -> "DISEÑO DE PÁGINA (${DisposicionPagina.entries.size} PLANTILLAS)"
                                     PanelEditor.PEGATINAS -> "STICKERS, WASHI Y DECORACIÓN"
                                     PanelEditor.PAPEL -> "FONDO DE PAPEL Y MARCO DE FOTOS"
                                     PanelEditor.TEXTO -> "TITULAR, PIE Y TEXTO LIBRE"
@@ -589,12 +1011,28 @@ fun PantEditor(
 
                         when (panelAbierto) {
                             PanelEditor.DISPOSICION -> {
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    items(CategoriaDisposicion.entries, key = { it.id }) { cat ->
+                                        val count = if (cat == CategoriaDisposicion.TODAS) {
+                                            DisposicionPagina.entries.size
+                                        } else {
+                                            DisposicionPagina.entries.count { it.categoria == cat }
+                                        }
+                                        ChipEditor("${cat.etiqueta} ($count)", activo = catDisposicion == cat) {
+                                            catDisposicion = cat
+                                        }
+                                    }
+                                }
+                                val visibles = remember(catDisposicion) {
+                                    if (catDisposicion == CategoriaDisposicion.TODAS) DisposicionPagina.entries
+                                    else DisposicionPagina.entries.filter { it.categoria == catDisposicion }
+                                }
                                 LazyVerticalGrid(
                                     columns = GridCells.Fixed(3),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    items(DisposicionPagina.entries, key = { it.id }) { disp ->
+                                    items(visibles, key = { it.id }) { disp ->
                                         val sel = pagina.disposicion == disp
                                         Column(
                                             Modifier
@@ -612,7 +1050,7 @@ fun PantEditor(
                                                 color = if (sel) SobreBloque else Charcoal, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                             )
                                             Text(
-                                                "${disp.huecos.size} fotos",
+                                                if (disp.huecos.isEmpty()) "Sin fotos" else "${disp.huecos.size} fotos",
                                                 fontFamily = Body, fontSize = 9.sp,
                                                 color = if (sel) SobreBloque.copy(alpha = 0.8f) else Muted,
                                             )
@@ -814,17 +1252,23 @@ fun PantEditor(
                 paginas = paginas,
                 paginaActualId = pagina.id,
                 tokenDrive = tokenDrive,
-                onElegirPagina = { pId ->
+                onElegirPagina = { idx ->
                     limpiaSeleccion()
                     panelAbierto = PanelEditor.NINGUNO
-                    paginaActualId = pId
                     mostrarGestorPaginas = false
+                    scope.launch { pagerState.animateScrollToPage(idx.coerceIn(0, paginas.lastIndex)) }
                 },
                 onNuevaPagina = {
                     val n = RepositorioAltair.creaPagina(album.id)
-                    paginaActualId = n.id
+                    revLocal++
                     mostrarGestorPaginas = false
+                    scope.launch {
+                        yield()
+                        val nuevoIdx = RepositorioAltair.paginasDe(album.id).indexOfFirst { it.id == n.id }
+                        if (nuevoIdx >= 0) pagerState.animateScrollToPage(nuevoIdx)
+                    }
                 },
+                onCambioOrden = { revLocal++ },
                 onCerrar = { mostrarGestorPaginas = false },
             )
         }
@@ -871,6 +1315,19 @@ fun PantEditor(
                 panelAbierto = PanelEditor.NINGUNO
                 decoSelId = nueva.id
             },
+        )
+    }
+
+    if (editarRutaAbierto) {
+        DialogoEditarRuta(
+            album = album,
+            pagina = pagina,
+            paginasAlbum = paginas,
+            onGuardar = { paradas ->
+                guardar(pagina.copy(paradasRuta = paradas))
+                editarRutaAbierto = false
+            },
+            onCerrar = { editarRutaAbierto = false },
         )
     }
 }
@@ -1005,8 +1462,9 @@ private fun OverlayGestorPaginas(
     paginas: List<PaginaAlbum>,
     paginaActualId: String,
     tokenDrive: String,
-    onElegirPagina: (String) -> Unit,
+    onElegirPagina: (Int) -> Unit,
     onNuevaPagina: () -> Unit,
+    onCambioOrden: () -> Unit,
     onCerrar: () -> Unit,
 ) {
     Box(
@@ -1050,11 +1508,18 @@ private fun OverlayGestorPaginas(
                         Modifier
                             .background(Crudo)
                             .border(if (actual) 2.dp else 1.dp, if (actual) Acento else Line)
-                            .clickable { onElegirPagina(pagItem.id) }
+                            .clickable { onElegirPagina(idx) }
                             .padding(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        MiniaturaPagina(pagItem, album.formato, tokenDrive = tokenDrive, modifier = Modifier.fillMaxWidth())
+                        MiniaturaPagina(
+                            pagItem,
+                            album.formato,
+                            tokenDrive = tokenDrive,
+                            filtroAlbum = album.filtroAlbum,
+                            album = album,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 "PÁG %02d".format(idx + 1),
@@ -1064,18 +1529,28 @@ private fun OverlayGestorPaginas(
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (idx > 0) {
                                     Text("←", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Charcoal,
-                                        modifier = Modifier.clickable { RepositorioAltair.reordenaPagina(album.id, pagItem.id, -1) })
+                                        modifier = Modifier.clickable {
+                                            RepositorioAltair.reordenaPagina(album.id, pagItem.id, -1)
+                                            onCambioOrden()
+                                        })
                                 }
                                 if (idx < paginas.lastIndex) {
                                     Text("→", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Charcoal,
-                                        modifier = Modifier.clickable { RepositorioAltair.reordenaPagina(album.id, pagItem.id, +1) })
+                                        modifier = Modifier.clickable {
+                                            RepositorioAltair.reordenaPagina(album.id, pagItem.id, +1)
+                                            onCambioOrden()
+                                        })
                                 }
                                 Text("⎘", fontSize = 12.sp, color = Acento,
-                                    modifier = Modifier.clickable { RepositorioAltair.duplicaPagina(pagItem) })
+                                    modifier = Modifier.clickable {
+                                        RepositorioAltair.duplicaPagina(pagItem)
+                                        onCambioOrden()
+                                    })
                                 if (paginas.size > 1) {
                                     Text("✕", fontSize = 12.sp, color = Color(0xFFB43B2A),
                                         modifier = Modifier.clickable {
                                             RepositorioAltair.borraPagina(pagItem.id)
+                                            onCambioOrden()
                                         })
                                 }
                             }
@@ -1145,12 +1620,14 @@ private fun ChipEditor(texto: String, activo: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun LienzoPaginaInteractivo(
+    album: Album,
     pagina: PaginaAlbum,
     formato: FormatoAlbum,
     tokenDrive: String,
     huecoSelIdx: Int?,
     decoSelId: String?,
     textoSelId: String?,
+    onEditarMapa: () -> Unit = {},
     onTocarHuecoVacio: (Int) -> Unit,
     onTocarHuecoConFoto: (Int) -> Unit,
     onSeleccionarDeco: (String) -> Unit,
@@ -1160,10 +1637,11 @@ private fun LienzoPaginaInteractivo(
 ) {
     val density = LocalDensity.current
     var canvasSize by remember { mutableStateOf(IntSize(1, 1)) }
+    var guiaVertical by remember { mutableStateOf(false) }
+    var guiaHorizontal by remember { mutableStateOf(false) }
 
     val bgColor = Color(if (pagina.colorFondoPropio != 0L) pagina.colorFondoPropio else pagina.fondo.colorFondo)
     val inkColor = Color(pagina.fondo.colorTinta)
-    val patColor = Color(pagina.fondo.colorPatron)
 
     Box(
         Modifier
@@ -1174,42 +1652,27 @@ private fun LienzoPaginaInteractivo(
             .clipToBounds()
             .onSizeChanged { canvasSize = it }
     ) {
-        Canvas(Modifier.fillMaxSize()) {
-            when (pagina.fondo.patron) {
-                PatronPapel.CUADRICULA -> {
-                    val step = size.width * 0.055f
-                    var x = step; while (x < size.width) { drawLine(patColor, Offset(x, 0f), Offset(x, size.height), 1f); x += step }
-                    var y = step; while (y < size.height) { drawLine(patColor, Offset(0f, y), Offset(size.width, y), 1f); y += step }
-                }
-                PatronPapel.PUNTOS -> {
-                    val step = size.width * 0.055f
-                    var x = step; while (x < size.width) {
-                        var y = step; while (y < size.height) { drawCircle(patColor, 2f, Offset(x, y)); y += step }
-                        x += step
-                    }
-                }
-                PatronPapel.MARCO_EDITORIAL -> {
-                    val pad = size.width * 0.035f
-                    drawRect(patColor, topLeft = Offset(pad, pad), size = Size(size.width - pad * 2, size.height - pad * 2), style = Stroke(2f))
-                }
-                else -> Unit
-            }
-        }
-
-        if (pagina.disposicion.esCarrete35mm) {
-            Box(
-                Modifier
-                    .fillMaxWidth(0.92f)
-                    .fillMaxHeight(0.58f)
-                    .align(Alignment.Center)
-                    .background(Color(0xFF14181A))
-            )
-        }
+        FondoYEspecialPagina(pagina = pagina, factor = 1f, album = album)
 
         val cw = canvasSize.width.coerceAtLeast(1).toFloat()
         val ch = canvasSize.height.coerceAtLeast(1).toFloat()
 
-        // Huecos de fotos con renderizado fiel de encuadre (ImagenFotoEncuadrada)
+        if (pagina.disposicion.especial == EspecialPagina.MAPA_RUTA) {
+            val esDoble = pagina.disposicion == DisposicionPagina.MAPA_Y_DOS_FOTOS
+            val mapTop = 0.13f
+            val mapBot = if (esDoble) 0.52f else 0.86f
+            Box(
+                Modifier
+                    .offset { IntOffset((0.06f * cw).roundToInt(), (mapTop * ch).roundToInt()) }
+                    .size(
+                        with(density) { (0.88f * cw).toDp() },
+                        with(density) { ((mapBot - mapTop) * ch).toDp() },
+                    )
+                    .clickable { onEditarMapa() }
+            )
+        }
+
+        // Huecos de fotos con renderizado fiel de encuadre, formas, filtros y sello retro
         pagina.disposicion.huecos.forEachIndexed { idx, hueco ->
             val foto = pagina.fotos.firstOrNull { it.hueco == idx }
             val tieneFoto = foto != null && (foto.driveId.isNotBlank() || foto.rutaLocal.isNotBlank() || foto.miniaturaUrl.isNotBlank())
@@ -1230,67 +1693,29 @@ private fun LienzoPaginaInteractivo(
                         if (tieneFoto) onTocarHuecoConFoto(idx) else onTocarHuecoVacio(idx)
                     }
             ) {
-                val marco = if (foto?.marco?.isNotBlank() == true) MarcoFoto.de(foto.marco) else pagina.marcoPorDefecto
-                val boxMod = when (marco) {
-                    MarcoFoto.PASPARTU -> Modifier.fillMaxSize().background(PASPARTU_CREMA).padding(5.dp)
-                    MarcoFoto.POLAROID -> Modifier.fillMaxSize().background(Color(0xFFFAF8F2)).border(1.dp, Color(0x2216231D))
-                        .padding(start = 5.dp, end = 5.dp, top = 5.dp, bottom = 18.dp)
-                    MarcoFoto.FILM_35MM -> Modifier.fillMaxSize().background(Color(0xFF14181A)).padding(horizontal = 3.dp, vertical = 9.dp)
-                    MarcoFoto.BORDE_TINTA -> Modifier.fillMaxSize().border(1.5.dp, inkColor)
-                    MarcoFoto.SIN_MARCO -> Modifier.fillMaxSize()
-                }
-                Box(boxMod, contentAlignment = Alignment.Center) {
-                    if (tieneFoto && foto != null) {
-                        ImagenFotoEncuadrada(
-                            foto = foto,
-                            modifier = Modifier.fillMaxSize(),
-                            tokenDrive = tokenDrive,
-                        )
-                    } else {
-                        Box(
-                            Modifier.fillMaxSize().background(Acento.copy(alpha = 0.08f)).border(1.dp, Acento.copy(alpha = 0.3f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text("+ FOTO", fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = 10.sp, color = inkColor.copy(alpha = 0.6f))
-                        }
+                CuadroFotoEstilizado(
+                    foto = foto,
+                    marcoDefecto = pagina.marcoPorDefecto,
+                    filtroAlbum = album.filtroAlbum,
+                    inkColor = inkColor,
+                    tokenDrive = tokenDrive,
+                    factor = 1f,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    Box(
+                        Modifier.fillMaxSize().background(Acento.copy(alpha = 0.08f)).border(1.dp, Acento.copy(alpha = 0.3f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("+ FOTO", fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = 10.sp, color = inkColor.copy(alpha = 0.6f))
                     }
                 }
             }
         }
 
-        if (pagina.titulo.isNotBlank()) {
-            val align = when (pagina.disposicion) {
-                DisposicionPagina.PORTADA_EDITORIAL -> Alignment.BottomStart
-                DisposicionPagina.TITULAR_CITA -> Alignment.CenterStart
-                else -> Alignment.TopStart
-            }
-            val pad = when (pagina.disposicion) {
-                DisposicionPagina.PORTADA_EDITORIAL -> PaddingValues(start = 18.dp, bottom = 36.dp, end = 18.dp)
-                else -> PaddingValues(start = 18.dp, top = 12.dp, end = 18.dp)
-            }
-            Text(
-                pagina.titulo,
-                fontFamily = Grotesca,
-                fontWeight = FontWeight.Black,
-                fontSize = if (pagina.disposicion == DisposicionPagina.TITULAR_CITA) 26.sp else 18.sp,
-                color = inkColor,
-                maxLines = 2,
-                modifier = Modifier.align(align).padding(pad),
-            )
-        }
-        if (pagina.pie.isNotBlank()) {
-            Text(
-                pagina.pie,
-                fontFamily = EditorialSerif,
-                fontStyle = FontStyle.Italic,
-                fontSize = 11.sp,
-                color = inkColor.copy(alpha = 0.78f),
-                maxLines = 2,
-                modifier = Modifier.align(Alignment.BottomStart).padding(start = 18.dp, bottom = 14.dp, end = 18.dp),
-            )
-        }
+        SobrecapaEspecialPagina(pagina = pagina)
+        TitularYPiePagina(pagina = pagina, factor = 1f)
 
-        // Pegatinas / decoraciones con gestos de 2 dedos (pellizcar + rotar + arrastrar) y escala independiente X/Y
+        // Pegatinas / decoraciones: gestos de 1 dedo (mover) y 2 dedos (pellizcar + rotar) consumidos antes que el Pager
         pagina.decoraciones.forEach { deco ->
             val asset = buscaAsset(deco.assetId)
             val sel = deco.id == decoSelId
@@ -1311,15 +1736,57 @@ private fun LienzoPaginaInteractivo(
                     .size(wDp, hDp)
                     .graphicsLayer { rotationZ = curRot }
                     .then(if (sel) Modifier.border(1.5.dp, Acento) else Modifier)
-                    .clickable { onSeleccionarDeco(deco.id) }
                     .pointerInput(deco.id, cw, ch) {
-                        detectTransformGestures { _, pan, zoom, rotation ->
-                            onSeleccionarDeco(deco.id)
-                            curX = (curX + pan.x / cw).coerceIn(0.02f, 0.98f)
-                            curY = (curY + pan.y / ch).coerceIn(0.02f, 0.98f)
-                            curEscala = (curEscala * zoom).coerceIn(0.35f, 3.0f)
-                            curRot = (curRot + rotation) % 360f
-                            onTransformarDeco(deco.id, curX, curY, curEscala, curRot)
+                        val slop = viewConfiguration.touchSlop
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            down.consume()
+                            var moved = false
+                            var panAccX = 0f
+                            var panAccY = 0f
+                            var lx = curX
+                            var ly = curY
+                            var le = curEscala
+                            var lr = curRot
+
+                            do {
+                                val event = awaitPointerEvent()
+                                val zoom = event.calculateZoom()
+                                val rot = event.calculateRotation()
+                                val pan = event.calculatePan()
+                                val dedos = event.changes.count { it.pressed }
+
+                                if (!moved) {
+                                    panAccX += pan.x
+                                    panAccY += pan.y
+                                    if (hypot(panAccX, panAccY) > slop || dedos > 1 || zoom != 1f || rot != 0f) {
+                                        moved = true
+                                        onSeleccionarDeco(deco.id)
+                                    }
+                                }
+                                if (moved) {
+                                    val rawX = (lx + pan.x / cw).coerceIn(0.02f, 0.98f)
+                                    val rawY = (ly + pan.y / ch).coerceIn(0.02f, 0.98f)
+                                    val snapX = abs(rawX - 0.5f) < 0.02f
+                                    val snapY = abs(rawY - 0.5f) < 0.02f
+                                    guiaVertical = snapX
+                                    guiaHorizontal = snapY
+                                    lx = if (snapX) 0.5f else rawX
+                                    ly = if (snapY) 0.5f else rawY
+                                    le = (le * zoom).coerceIn(0.35f, 3.0f)
+                                    lr = (lr + rot) % 360f
+                                    curX = lx; curY = ly; curEscala = le; curRot = lr
+                                }
+                                event.changes.forEach { if (it.positionChanged()) it.consume() }
+                            } while (event.changes.any { it.pressed })
+
+                            guiaVertical = false
+                            guiaHorizontal = false
+                            if (moved) {
+                                onTransformarDeco(deco.id, lx, ly, le, lr)
+                            } else {
+                                onSeleccionarDeco(deco.id)
+                            }
                         }
                     }
             ) {
@@ -1327,7 +1794,7 @@ private fun LienzoPaginaInteractivo(
             }
         }
 
-        // Textos libres con gestos de 2 dedos (pellizcar + rotar + arrastrar)
+        // Textos libres con gestos de 1/2 dedos consumidos antes que el HorizontalPager
         pagina.textos.forEach { ct ->
             val sel = ct.id == textoSelId
             var curX by remember(ct.id, ct.x) { mutableFloatStateOf(ct.x) }
@@ -1341,15 +1808,57 @@ private fun LienzoPaginaInteractivo(
                     .graphicsLayer { rotationZ = curRot }
                     .then(if (ct.fondoHex != 0L) Modifier.background(Color(ct.fondoHex)) else Modifier)
                     .then(if (sel) Modifier.border(1.5.dp, Acento) else Modifier)
-                    .clickable { onSeleccionarTexto(ct.id) }
                     .pointerInput(ct.id, cw, ch) {
-                        detectTransformGestures { _, pan, zoom, rotation ->
-                            onSeleccionarTexto(ct.id)
-                            curX = (curX + pan.x / cw).coerceIn(0.05f, 0.95f)
-                            curY = (curY + pan.y / ch).coerceIn(0.05f, 0.95f)
-                            curSp = (curSp * zoom).coerceIn(10f, 48f)
-                            curRot = (curRot + rotation) % 360f
-                            onTransformarTexto(ct.id, curX, curY, curSp, curRot)
+                        val slop = viewConfiguration.touchSlop
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            down.consume()
+                            var moved = false
+                            var panAccX = 0f
+                            var panAccY = 0f
+                            var lx = curX
+                            var ly = curY
+                            var ls = curSp
+                            var lr = curRot
+
+                            do {
+                                val event = awaitPointerEvent()
+                                val zoom = event.calculateZoom()
+                                val rot = event.calculateRotation()
+                                val pan = event.calculatePan()
+                                val dedos = event.changes.count { it.pressed }
+
+                                if (!moved) {
+                                    panAccX += pan.x
+                                    panAccY += pan.y
+                                    if (hypot(panAccX, panAccY) > slop || dedos > 1 || zoom != 1f || rot != 0f) {
+                                        moved = true
+                                        onSeleccionarTexto(ct.id)
+                                    }
+                                }
+                                if (moved) {
+                                    val rawX = (lx + pan.x / cw).coerceIn(0.05f, 0.95f)
+                                    val rawY = (ly + pan.y / ch).coerceIn(0.05f, 0.95f)
+                                    val snapX = abs(rawX - 0.5f) < 0.02f
+                                    val snapY = abs(rawY - 0.5f) < 0.02f
+                                    guiaVertical = snapX
+                                    guiaHorizontal = snapY
+                                    lx = if (snapX) 0.5f else rawX
+                                    ly = if (snapY) 0.5f else rawY
+                                    ls = (ls * zoom).coerceIn(10f, 48f)
+                                    lr = (lr + rot) % 360f
+                                    curX = lx; curY = ly; curSp = ls; curRot = lr
+                                }
+                                event.changes.forEach { if (it.positionChanged()) it.consume() }
+                            } while (event.changes.any { it.pressed })
+
+                            guiaVertical = false
+                            guiaHorizontal = false
+                            if (moved) {
+                                onTransformarTexto(ct.id, lx, ly, ls, lr)
+                            } else {
+                                onSeleccionarTexto(ct.id)
+                            }
                         }
                     }
                     .padding(horizontal = 6.dp, vertical = 3.dp)
@@ -1367,6 +1876,25 @@ private fun LienzoPaginaInteractivo(
                     color = if (ct.colorHex != 0L) Color(ct.colorHex) else inkColor,
                 )
             }
+        }
+
+        if (guiaVertical) {
+            Box(
+                Modifier
+                    .align(Alignment.Center)
+                    .fillMaxHeight()
+                    .width(1.dp)
+                    .background(Acento.copy(alpha = 0.75f))
+            )
+        }
+        if (guiaHorizontal) {
+            Box(
+                Modifier
+                    .align(Alignment.Center)
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(Acento.copy(alpha = 0.75f))
+            )
         }
     }
 }

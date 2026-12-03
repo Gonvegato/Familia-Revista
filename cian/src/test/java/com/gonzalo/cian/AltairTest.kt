@@ -133,6 +133,36 @@ class AltairTest {
     }
 
     @Test
+    fun disposicionesPaginaValidasYSinIdsDuplicados() {
+        val todas = DisposicionPagina.entries
+        assertTrue("Se esperaban >= 45 disposiciones, hay ${todas.size}", todas.size >= 45)
+        val ids = todas.map { it.id }
+        assertEquals("Hay IDs de disposición duplicados", ids.size, ids.toSet().size)
+
+        CategoriaDisposicion.entries.filter { it != CategoriaDisposicion.TODAS }.forEach { cat ->
+            assertTrue("Categoría $cat vacía", todas.any { it.categoria == cat })
+        }
+
+        val legados = listOf(
+            "portada_editorial", "una_foto_cronica", "dos_verticales", "dos_horizontales",
+            "doble_polaroid", "carrete_35mm", "collage_3", "collage_4",
+            "mosaico_6", "postal_viaje", "titular_cita", "lienzo_libre",
+        )
+        legados.forEach { legacyId ->
+            assertEquals(legacyId, DisposicionPagina.de(legacyId).id)
+        }
+
+        todas.forEach { disp ->
+            disp.huecos.forEach { h ->
+                assertTrue("${disp.id} x fuera de rango: ${h.x}", h.x in -0.05f..1.05f)
+                assertTrue("${disp.id} y fuera de rango: ${h.y}", h.y in -0.05f..1.05f)
+                assertTrue("${disp.id} ancho inválido: ${h.ancho}", h.ancho > 0f && h.x + h.ancho <= 1.05f)
+                assertTrue("${disp.id} alto inválido: ${h.alto}", h.alto > 0f && h.y + h.alto <= 1.05f)
+            }
+        }
+    }
+
+    @Test
     fun formatosRespetanProporcionPdf() {
         assertTrue(FormatoAlbum.VERTICAL.pdfAltoPt > FormatoAlbum.VERTICAL.pdfAnchoPt)
         assertTrue(FormatoAlbum.HORIZONTAL.pdfAnchoPt > FormatoAlbum.HORIZONTAL.pdfAltoPt)
@@ -155,5 +185,116 @@ class AltairTest {
         assertEquals(listOf(1, 0, 0), Actualizador.versionDe("Cian-1.0.0.apk"))
         assertNull(Actualizador.versionDe("Pulsar-0.10.3.apk"))
         assertNull(Actualizador.versionDe("Altair-0.2.1.apk.sha256"))
+    }
+
+    @Test
+    fun modelosExtendidosMapaFormasYFiltrosIdaYVuelta() {
+        val album = Album(
+            id = "alb_ruta",
+            titulo = "Ruta Sur",
+            filtroAlbum = FiltroFoto.KODAK_CALIDO,
+        )
+        val albumRest = Album.desdeCamposCuenta(album.id, album.aCamposCuenta())
+        assertEquals(FiltroFoto.KODAK_CALIDO, albumRest.filtroAlbum)
+
+        val parada1 = ParadaRuta(nombre = "Granada", lat = 37.1773f, lon = -3.5986f, tieneCoords = true, fecha = "12 Ago")
+        val parada2 = ParadaRuta(nombre = "Cádiz", lat = 36.5297f, lon = -6.2929f, tieneCoords = true, fecha = "14 Ago")
+        val pag = PaginaAlbum(
+            id = "pag_mapa",
+            albumId = album.id,
+            disposicion = DisposicionPagina.MAPA_ITINERARIO,
+            paradasRuta = listOf(parada1, parada2),
+            fotos = listOf(
+                CapaFoto(
+                    id = "f_ext",
+                    driveId = "gd_ext",
+                    hueco = 0,
+                    forma = FormaFoto.SELLO,
+                    filtro = FiltroFoto.CIANOTIPIA,
+                    selloFechaTexto = "'26 08 14",
+                    fechaExifMs = 1_786_708_800_000L,
+                    tieneGps = true,
+                    lat = 37.1773f,
+                    lon = -3.5986f,
+                )
+            ),
+        )
+        val pagRest = PaginaAlbum.desdeCamposCuenta(pag.id, pag.aCamposCuenta())
+        assertEquals(DisposicionPagina.MAPA_ITINERARIO, pagRest.disposicion)
+        assertEquals(2, pagRest.paradasRuta.size)
+        assertEquals("Granada", pagRest.paradasRuta[0].nombre)
+        assertTrue(pagRest.paradasRuta[1].tieneCoords)
+        val fRest = pagRest.fotos.single()
+        assertEquals(FormaFoto.SELLO, fRest.forma)
+        assertEquals(FiltroFoto.CIANOTIPIA, fRest.filtro)
+        assertEquals("'26 08 14", fRest.selloFechaTexto)
+        assertEquals(1_786_708_800_000L, fRest.fechaExifMs)
+        assertTrue(fRest.tieneGps)
+        assertEquals(37.1773f, fRest.lat, 0.0001f)
+    }
+
+    @Test
+    fun filtrosMatricesYFiltroEfectivoValidados() {
+        assertNull(matrizColorFiltro(FiltroFoto.ORIGINAL))
+        FiltroFoto.entries.filter { it != FiltroFoto.ORIGINAL }.forEach { filtro ->
+            val m = matrizColorFiltro(filtro)
+            assertNotNull("Matriz nula para $filtro", m)
+            assertEquals(20, m!!.size)
+        }
+        val fDefault = CapaFoto(id = "f1", filtro = FiltroFoto.ORIGINAL)
+        val fOverride = CapaFoto(id = "f2", filtro = FiltroFoto.BLANCO_Y_NEGRO)
+        assertEquals(FiltroFoto.PORTRA, filtroEfectivo(fDefault, FiltroFoto.PORTRA))
+        assertEquals(FiltroFoto.BLANCO_Y_NEGRO, filtroEfectivo(fOverride, FiltroFoto.PORTRA))
+    }
+
+    @Test
+    fun selloRetroExifFormateaFechaYYMMDD() {
+        val cal = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.AUGUST, 14, 15, 30, 0)
+        }
+        assertEquals("'26 08 14", formatearSelloRetro(cal.timeInMillis))
+        assertEquals("", formatearSelloRetro(0L))
+    }
+
+    @Test
+    fun mapaRutaCalculaDistanciaAgrupaYProyectaEnRango() {
+        // Madrid (~40.4168, -3.7038) <-> Barcelona (~41.3874, 2.1686) ≈ 504 km
+        val kmMadBcn = distanciaKm(40.4168, -3.7038, 41.3874, 2.1686)
+        assertTrue("Se esperaba distancia ~500 km, fue $kmMadBcn", kmMadBcn in 490.0..520.0)
+
+        val fotos = listOf(
+            CapaFoto(id = "a1", fechaExifMs = 1000L, tieneGps = true, lat = 40.4168f, lon = -3.7038f),
+            CapaFoto(id = "a2", fechaExifMs = 2000L, tieneGps = true, lat = 40.4170f, lon = -3.7040f), // < 2km: mismo cluster
+            CapaFoto(id = "b1", fechaExifMs = 3000L, tieneGps = true, lat = 41.3874f, lon = 2.1686f),
+        )
+        val paradas = agruparParadasGps(fotos)
+        assertEquals(2, paradas.size)
+        assertTrue(distanciaTotalKm(paradas) in 490..520)
+
+        val proj = proyectarParadas(paradas)
+        assertEquals(2, proj.size)
+        proj.forEach { (nx, ny) ->
+            assertTrue(nx.isFinite() && nx in 0f..1f)
+            assertTrue(ny.isFinite() && ny in 0f..1f)
+        }
+    }
+
+    @Test
+    fun borradorMagicoGeneraPortadaPaginasCronologicasYMapaGps() {
+        val t1 = 1_750_000_000_000L
+        val t2 = t1 + 86_400_000L
+        val candidatas = listOf(
+            FotoCandidataBorrador(CapaFoto(id = "c3", nombreArchivo = "03.jpg", fechaExifMs = t2, tieneGps = true, lat = 41.38f, lon = 2.17f), fechaMs = t2, ancho = 4000, alto = 3000),
+            FotoCandidataBorrador(CapaFoto(id = "c1", nombreArchivo = "01.jpg", fechaExifMs = t1, tieneGps = true, lat = 40.41f, lon = -3.70f), fechaMs = t1, ancho = 3000, alto = 4000),
+            FotoCandidataBorrador(CapaFoto(id = "c2", nombreArchivo = "02.jpg", fechaExifMs = t1 + 3600_000L, tieneGps = true, lat = 40.42f, lon = -3.71f), fechaMs = t1 + 3600_000L, ancho = 3000, alto = 4000),
+            FotoCandidataBorrador(CapaFoto(id = "c4", nombreArchivo = "04.jpg", fechaExifMs = t2 + 7200_000L, tieneGps = true, lat = 41.90f, lon = 12.49f), fechaMs = t2 + 7200_000L, ancho = 4000, alto = 3000),
+        )
+        val paginas = construirPaginasBorrador("alb_mag", "Gran Viaje", "Europa", candidatas)
+        assertTrue(paginas.size >= 3)
+        assertEquals(DisposicionPagina.PORTADA_EDITORIAL, paginas.first().disposicion)
+        assertEquals("c1", paginas.first().fotos.first().id)
+        val mapa = paginas.firstOrNull { it.disposicion == DisposicionPagina.MAPA_ITINERARIO }
+        assertNotNull("Se esperaba página de mapa automática", mapa)
+        assertTrue(mapa!!.paradasRuta.size >= 3)
     }
 }

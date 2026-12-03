@@ -6,9 +6,11 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import androidx.core.content.FileProvider
@@ -70,6 +72,7 @@ object ExportadorPdf {
                 dibujaPaginaEnCanvas(
                     ctx = ctx,
                     canvas = pdfPage.canvas,
+                    album = album,
                     pagina = pag,
                     numeroPagina = idx + 1,
                     totalPaginas = paginas.size,
@@ -117,9 +120,10 @@ object ExportadorPdf {
         runCatching { ctx.startActivity(intent) }
     }
 
-    private fun dibujaPaginaEnCanvas(
+    internal fun dibujaPaginaEnCanvas(
         ctx: Context,
         canvas: Canvas,
+        album: Album,
         pagina: PaginaAlbum,
         numeroPagina: Int,
         totalPaginas: Int,
@@ -159,76 +163,221 @@ object ExportadorPdf {
             else -> Unit
         }
 
-        // Banda oscura para Carrete 35mm
-        if (pagina.disposicion.esCarrete35mm) {
-            paint.color = 0xFF14181A.toInt()
-            canvas.drawRect(w * 0.04f, h * 0.19f, w * 0.96f, h * 0.77f, paint)
-            paint.color = 0xFFF3F5F2.toInt()
-            var x = w * 0.06f
-            while (x < w * 0.92f) {
-                canvas.drawRect(x, h * 0.205f, x + w * 0.025f, h * 0.228f, paint)
-                canvas.drawRect(x, h * 0.732f, x + w * 0.025f, h * 0.755f, paint)
-                x += w * 0.05f
+        // Ornamentos de fondo según EspecialPagina
+        when (pagina.disposicion.especial) {
+            EspecialPagina.CARRETE_35MM -> {
+                paint.color = 0xFF14181A.toInt()
+                canvas.drawRect(w * 0.04f, h * 0.19f, w * 0.96f, h * 0.77f, paint)
+                paint.color = 0xFFF3F5F2.toInt()
+                var x = w * 0.06f
+                while (x < w * 0.92f) {
+                    canvas.drawRect(x, h * 0.205f, x + w * 0.025f, h * 0.228f, paint)
+                    canvas.drawRect(x, h * 0.732f, x + w * 0.025f, h * 0.755f, paint)
+                    x += w * 0.05f
+                }
             }
+            EspecialPagina.CARRETE_DOBLE -> {
+                listOf(0.15f to 0.47f, 0.51f to 0.83f).forEach { (topF, botF) ->
+                    paint.color = 0xFF14181A.toInt()
+                    canvas.drawRect(w * 0.04f, h * topF, w * 0.96f, h * botF, paint)
+                    paint.color = 0xFFF3F5F2.toInt()
+                    var x = w * 0.06f
+                    while (x < w * 0.92f) {
+                        canvas.drawRect(x, h * (topF + 0.010f), x + w * 0.024f, h * (topF + 0.027f), paint)
+                        canvas.drawRect(x, h * (botF - 0.027f), x + w * 0.024f, h * (botF - 0.010f), paint)
+                        x += w * 0.05f
+                    }
+                }
+            }
+            EspecialPagina.POSTAL -> {
+                val lp = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = inkColor; alpha = 88; strokeWidth = w * 0.002f }
+                canvas.drawLine(w * 0.07f, h * 0.64f, w * 0.93f, h * 0.64f, lp)
+                canvas.drawLine(w * 0.56f, h * 0.67f, w * 0.56f, h * 0.92f, lp)
+                lp.style = Paint.Style.STROKE
+                lp.pathEffect = DashPathEffect(floatArrayOf(w * 0.01f, w * 0.008f), 0f)
+                canvas.drawRect(w * 0.78f, h * 0.67f, w * 0.92f, h * 0.79f, lp)
+                lp.pathEffect = null
+                canvas.drawLine(w * 0.60f, h * 0.84f, w * 0.92f, h * 0.84f, lp)
+                canvas.drawLine(w * 0.60f, h * 0.89f, w * 0.92f, h * 0.89f, lp)
+            }
+            EspecialPagina.PORTADA_REVISTA -> {
+                val lp = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = inkColor; strokeWidth = w * 0.004f }
+                canvas.drawLine(w * 0.06f, h * 0.055f, w * 0.94f, h * 0.055f, lp)
+                lp.strokeWidth = w * 0.0025f
+                canvas.drawLine(w * 0.06f, h * 0.205f, w * 0.94f, h * 0.205f, lp)
+            }
+            EspecialPagina.PASAPORTE -> {
+                val lp = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = inkColor; alpha = 85; strokeWidth = w * 0.002f }
+                canvas.drawLine(w * 0.08f, h * 0.12f, w * 0.92f, h * 0.12f, lp)
+                lp.style = Paint.Style.STROKE
+                lp.pathEffect = DashPathEffect(floatArrayOf(w * 0.01f, w * 0.008f), 0f)
+                for (i in 0..2) {
+                    val sx = w * (0.08f + i * 0.30f)
+                    canvas.drawRect(sx, h * 0.63f, sx + w * 0.24f, h * 0.86f, lp)
+                }
+            }
+            EspecialPagina.CUADERNO_CAMPO -> {
+                val lp = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = inkColor; alpha = 68; strokeWidth = w * 0.0018f }
+                var y = h * 0.55f
+                while (y <= h * 0.89f) {
+                    canvas.drawLine(w * 0.07f, y, w * 0.93f, y, lp)
+                    y += h * 0.055f
+                }
+            }
+            EspecialPagina.TENDEDERO -> {
+                val lp = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = inkColor; alpha = 140; strokeWidth = w * 0.003f }
+                canvas.drawLine(0f, h * 0.21f, w, h * 0.21f, lp)
+            }
+            EspecialPagina.MAPA_RUTA -> {
+                val esDoble = pagina.disposicion == DisposicionPagina.MAPA_Y_DOS_FOTOS
+                val mapRect = RectF(
+                    w * 0.06f,
+                    h * 0.13f,
+                    w * 0.94f,
+                    h * (if (esDoble) 0.52f else 0.86f),
+                )
+                dibujaMapaRutaAndroid(canvas, mapRect, pagina, album, inkColor)
+            }
+            EspecialPagina.NINGUNO -> Unit
         }
 
-        // Líneas de postal
-        if (pagina.disposicion.esPostal) {
-            val lp = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = inkColor; alpha = 80; strokeWidth = w * 0.002f }
-            canvas.drawLine(w * 0.07f, h * 0.64f, w * 0.93f, h * 0.64f, lp)
-            canvas.drawLine(w * 0.56f, h * 0.67f, w * 0.56f, h * 0.92f, lp)
-            lp.style = Paint.Style.STROKE
-            lp.pathEffect = DashPathEffect(floatArrayOf(w * 0.01f, w * 0.008f), 0f)
-            canvas.drawRect(w * 0.78f, h * 0.67f, w * 0.92f, h * 0.79f, lp)
-        }
-
-        // Fotos (en sus huecos o en posición libre)
+        // Fotos de los huecos de la disposición activa
         val huecos = pagina.disposicion.huecos
-        pagina.fotos.forEachIndexed { i, foto ->
-            val hRef = huecos.getOrNull(foto.hueco) ?: huecos.getOrNull(i)
-            val fx = if (foto.x >= 0f) foto.x * w else (hRef?.x ?: 0.1f) * w
-            val fy = if (foto.y >= 0f) foto.y * h else (hRef?.y ?: 0.15f) * h
-            val fw = (if (foto.x >= 0f) foto.ancho else (hRef?.ancho ?: 0.45f)) * w
-            val fh = (if (foto.x >= 0f) foto.alto else (hRef?.alto ?: 0.40f)) * h
-            val rot = if (foto.rotacion != 0f) foto.rotacion else (hRef?.rotacion ?: 0f)
+        huecos.forEachIndexed { idx, hRef ->
+            val foto = pagina.fotos.firstOrNull { it.hueco == idx && it.x < 0f } ?: return@forEachIndexed
+            val fx = hRef.x * w
+            val fy = hRef.y * h
+            val fw = hRef.ancho * w
+            val fh = hRef.alto * h
+            val rot = if (foto.rotacion != 0f) foto.rotacion else hRef.rotacion
             val marco = if (foto.marco.isNotBlank()) MarcoFoto.de(foto.marco) else pagina.marcoPorDefecto
+            val filtro = filtroEfectivo(foto, album.filtroAlbum)
 
             val bmp = DriveAltair.archivoLocalSiExiste(ctx, foto)?.let { decodificaConExif(it, fw.toInt(), fh.toInt()) }
             canvas.save()
             canvas.rotate(rot, fx + fw / 2f, fy + fh / 2f)
-            dibujaFotoConMarco(canvas, bmp, RectF(fx, fy, fx + fw, fy + fh), marco, inkColor, foto.encuadre)
+            dibujaFotoConMarco(
+                canvas = canvas,
+                bmp = bmp,
+                rect = RectF(fx, fy, fx + fw, fy + fh),
+                marco = marco,
+                forma = foto.forma,
+                filtro = filtro,
+                selloFecha = foto.selloFechaTexto,
+                inkColor = inkColor,
+                encuadre = foto.encuadre,
+            )
             canvas.restore()
             bmp?.recycle()
         }
 
-        // Titular y pie de la página
-        if (pagina.titulo.isNotBlank()) {
-            val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = inkColor
-                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-                textSize = if (pagina.disposicion == DisposicionPagina.TITULAR_CITA) w * 0.075f else w * 0.048f
-            }
-            val ty = when (pagina.disposicion) {
-                DisposicionPagina.PORTADA_EDITORIAL -> h * 0.82f
-                DisposicionPagina.TITULAR_CITA -> h * 0.46f
-                DisposicionPagina.POSTAL_VIAJE -> h * 0.71f
-                else -> h * 0.095f
-            }
-            canvas.drawText(pagina.titulo, w * 0.07f, ty, tp)
+        // Fotos libres si las hubiera (x >= 0f)
+        pagina.fotos.filter { it.x >= 0f }.forEach { foto ->
+            val fx = foto.x * w
+            val fy = foto.y * h
+            val fw = foto.ancho * w
+            val fh = foto.alto * h
+            val marco = if (foto.marco.isNotBlank()) MarcoFoto.de(foto.marco) else pagina.marcoPorDefecto
+            val filtro = filtroEfectivo(foto, album.filtroAlbum)
+            val bmp = DriveAltair.archivoLocalSiExiste(ctx, foto)?.let { decodificaConExif(it, fw.toInt(), fh.toInt()) }
+            canvas.save()
+            canvas.rotate(foto.rotacion, fx + fw / 2f, fy + fh / 2f)
+            dibujaFotoConMarco(
+                canvas = canvas,
+                bmp = bmp,
+                rect = RectF(fx, fy, fx + fw, fy + fh),
+                marco = marco,
+                forma = foto.forma,
+                filtro = filtro,
+                selloFecha = foto.selloFechaTexto,
+                inkColor = inkColor,
+                encuadre = foto.encuadre,
+            )
+            canvas.restore()
+            bmp?.recycle()
         }
-        if (pagina.pie.isNotBlank()) {
-            val pp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = inkColor; alpha = 190
-                typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
-                textSize = w * 0.028f
+
+        // Pinzas del tendedero y degradado inferior sobre foto
+        if (pagina.disposicion.especial == EspecialPagina.TENDEDERO) {
+            val pinW = w * 0.026f
+            val pinH = h * 0.065f
+            listOf(0.19f, 0.50f, 0.81f).forEach { cx ->
+                paint.color = 0xFFC59B6D.toInt()
+                canvas.drawRect(cx * w - pinW / 2f, h * 0.19f, cx * w + pinW / 2f, h * 0.19f + pinH, paint)
+                paint.color = 0xFF8C6239.toInt()
+                canvas.drawRect(cx * w - pinW / 2f, h * 0.215f, cx * w + pinW / 2f, h * 0.215f + pinH * 0.25f, paint)
             }
-            val py = when (pagina.disposicion) {
-                DisposicionPagina.PORTADA_EDITORIAL -> h * 0.88f
-                DisposicionPagina.TITULAR_CITA -> h * 0.54f
-                DisposicionPagina.POSTAL_VIAJE -> h * 0.78f
-                else -> h * 0.90f
+        }
+        if (pagina.disposicion.posTitular == PosicionTitular.ABAJO_SOBRE_FOTO &&
+            (pagina.titulo.isNotBlank() || pagina.pie.isNotBlank())
+        ) {
+            val scrim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(0f, h * 0.68f, 0f, h, 0x000D1512, 0xCC0D1512.toInt(), Shader.TileMode.CLAMP)
             }
-            canvas.drawText(pagina.pie, w * 0.07f, py, pp)
+            canvas.drawRect(0f, h * 0.68f, w, h, scrim)
+        }
+
+        // Titular y pie según PosicionTitular
+        val sobreFoto = pagina.disposicion.posTitular == PosicionTitular.ABAJO_SOBRE_FOTO
+        val titularColor = if (sobreFoto) 0xFFF6F4EE.toInt() else inkColor
+        val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = titularColor
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textSize = if (pagina.disposicion == DisposicionPagina.TITULAR_CITA) w * 0.072f else w * 0.046f
+        }
+        val pp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = titularColor
+            alpha = if (sobreFoto) 232 else 195
+            typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
+            textSize = w * 0.028f
+        }
+
+        when (pagina.disposicion.posTitular) {
+            PosicionTitular.CENTRO -> {
+                tp.textAlign = Paint.Align.CENTER
+                pp.textAlign = Paint.Align.CENTER
+                if (pagina.titulo.isNotBlank()) canvas.drawText(pagina.titulo, w * 0.50f, h * 0.46f, tp)
+                if (pagina.pie.isNotBlank()) canvas.drawText(pagina.pie, w * 0.50f, h * 0.54f, pp)
+            }
+            PosicionTitular.COLUMNA_DER -> {
+                tp.textAlign = Paint.Align.LEFT
+                pp.textAlign = Paint.Align.LEFT
+                tp.textSize = w * 0.040f
+                if (pagina.titulo.isNotBlank()) canvas.drawText(pagina.titulo, w * 0.61f, h * 0.16f, tp)
+                if (pagina.pie.isNotBlank()) canvas.drawText(pagina.pie, w * 0.61f, h * 0.22f, pp)
+            }
+            PosicionTitular.POSTAL_DER -> {
+                tp.textAlign = Paint.Align.LEFT
+                pp.textAlign = Paint.Align.LEFT
+                tp.textSize = w * 0.038f
+                if (pagina.titulo.isNotBlank()) canvas.drawText(pagina.titulo, w * 0.07f, h * 0.72f, tp)
+                if (pagina.pie.isNotBlank()) canvas.drawText(pagina.pie, w * 0.07f, h * 0.78f, pp)
+            }
+            PosicionTitular.ABAJO_CENTRO -> {
+                tp.textAlign = Paint.Align.CENTER
+                pp.textAlign = Paint.Align.CENTER
+                if (pagina.titulo.isNotBlank()) canvas.drawText(pagina.titulo, w * 0.50f, h * 0.85f, tp)
+                if (pagina.pie.isNotBlank()) canvas.drawText(pagina.pie, w * 0.50f, h * 0.90f, pp)
+            }
+            PosicionTitular.ABAJO_IZQ, PosicionTitular.ABAJO_SOBRE_FOTO -> {
+                tp.textAlign = Paint.Align.LEFT
+                pp.textAlign = Paint.Align.LEFT
+                val ty = if (pagina.pie.isNotBlank()) h * 0.86f else h * 0.90f
+                if (pagina.titulo.isNotBlank()) canvas.drawText(pagina.titulo, w * 0.07f, ty, tp)
+                if (pagina.pie.isNotBlank()) canvas.drawText(pagina.pie, w * 0.07f, h * 0.91f, pp)
+            }
+            PosicionTitular.ARRIBA_CENTRO -> {
+                tp.textAlign = Paint.Align.CENTER
+                pp.textAlign = Paint.Align.CENTER
+                if (pagina.titulo.isNotBlank()) canvas.drawText(pagina.titulo, w * 0.50f, h * 0.135f, tp)
+                if (pagina.pie.isNotBlank()) canvas.drawText(pagina.pie, w * 0.50f, h * 0.92f, pp)
+            }
+            PosicionTitular.ARRIBA_IZQ -> {
+                tp.textAlign = Paint.Align.LEFT
+                pp.textAlign = Paint.Align.LEFT
+                if (pagina.titulo.isNotBlank()) canvas.drawText(pagina.titulo, w * 0.07f, h * 0.095f, tp)
+                if (pagina.pie.isNotBlank()) canvas.drawText(pagina.pie, w * 0.07f, h * 0.90f, pp)
+            }
         }
 
         // Decoraciones / pegatinas vectoriales
@@ -284,7 +433,69 @@ object ExportadorPdf {
         }
     }
 
-    private fun dibujaFotoConMarco(canvas: Canvas, bmp: Bitmap?, rect: RectF, marco: MarcoFoto, inkColor: Int, encuadre: EncuadreFoto = EncuadreFoto()) {
+    suspend fun exportarPaginaImagen(
+        ctx: Context,
+        album: Album,
+        pagina: PaginaAlbum,
+        numeroPagina: Int = 1,
+        totalPaginas: Int = 1,
+    ): File = withContext(Dispatchers.IO) {
+        for (foto in pagina.fotos) {
+            if (DriveAltair.archivoLocalSiExiste(ctx, foto) == null && foto.driveId.isNotBlank()) {
+                DriveAltair.descargaFotoCache(ctx, foto.driveId, foto.miniaturaUrl)
+            }
+        }
+        val escala = 2.5f
+        val bmpW = (album.formato.pdfAnchoPt * escala).toInt().coerceAtLeast(100)
+        val bmpH = (album.formato.pdfAltoPt * escala).toInt().coerceAtLeast(100)
+        val bmp = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        dibujaPaginaEnCanvas(
+            ctx = ctx,
+            canvas = canvas,
+            album = album,
+            pagina = pagina,
+            numeroPagina = numeroPagina,
+            totalPaginas = totalPaginas,
+            w = bmpW.toFloat(),
+            h = bmpH.toFloat(),
+            mostrarNumero = false,
+        )
+        val dir = File(ctx.filesDir, "laminas").apply { mkdirs() }
+        val limpio = album.titulo.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').ifBlank { "altair" }
+        val outFile = File(dir, "${limpio}_p${numeroPagina}.png")
+        outFile.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 95, it) }
+        bmp.recycle()
+        outFile
+    }
+
+    fun compartirPaginaImagen(ctx: Context, archivo: File, titulo: String) {
+        val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.pdfs", archivo)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, titulo)
+            putExtra(Intent.EXTRA_TEXT, "$titulo · Lámina Altair")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val chooser = Intent.createChooser(intent, "Compartir lámina").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { ctx.startActivity(chooser) }
+    }
+
+    private fun dibujaFotoConMarco(
+        canvas: Canvas,
+        bmp: Bitmap?,
+        rect: RectF,
+        marco: MarcoFoto,
+        forma: FormaFoto = FormaFoto.RECTANGULO,
+        filtro: FiltroFoto = FiltroFoto.ORIGINAL,
+        selloFecha: String = "",
+        inkColor: Int,
+        encuadre: EncuadreFoto = EncuadreFoto(),
+    ) {
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         val inner = when (marco) {
             MarcoFoto.PASPARTU -> {
@@ -309,20 +520,54 @@ object ExportadorPdf {
                 canvas.drawRect(rect, p)
                 RectF(rect.left + padX, rect.top + padY, rect.right - padX, rect.bottom - padY)
             }
-            MarcoFoto.BORDE_TINTA -> {
-                val b = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = inkColor; strokeWidth = 3f }
-                canvas.drawRect(rect, b)
-                rect
-            }
-            MarcoFoto.SIN_MARCO -> rect
+            MarcoFoto.BORDE_TINTA, MarcoFoto.SIN_MARCO -> rect
         }
 
+        val clipPath = creaPathAndroid(forma, inner)
+        canvas.save()
+        canvas.clipPath(clipPath)
         if (bmp != null) {
             val src = calculaSrcRectEncuadre(bmp.width, bmp.height, inner.width(), inner.height(), encuadre)
-            canvas.drawBitmap(bmp, src, inner, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+            val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                colorFilter = colorFilterAndroid(filtro)
+            }
+            canvas.drawBitmap(bmp, src, inner, bmpPaint)
         } else {
             p.color = 0x221E6B75
             canvas.drawRect(inner, p)
+        }
+
+        if (selloFecha.isNotBlank()) {
+            val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0xFFFF9E2C.toInt()
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                textSize = (minOf(inner.width(), inner.height()) * 0.075f).coerceIn(8f, 22f)
+                textAlign = Paint.Align.RIGHT
+            }
+            val padX = inner.width() * 0.045f
+            val padY = inner.height() * 0.045f
+            val tw = tp.measureText(selloFecha)
+            val fm = tp.fontMetrics
+            val boxW = tw + padX * 0.7f
+            val boxH = (fm.descent - fm.ascent) + padY * 0.4f
+            val rx = inner.right - padX * 0.5f
+            val by = inner.bottom - padY * 0.5f
+            val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x66111315 }
+            canvas.drawRoundRect(
+                RectF(rx - boxW, by - boxH, rx + padX * 0.2f, by + padY * 0.1f),
+                3f, 3f, bg,
+            )
+            canvas.drawText(selloFecha, rx - padX * 0.1f, by - fm.descent, tp)
+        }
+        canvas.restore()
+
+        if (marco == MarcoFoto.BORDE_TINTA) {
+            val b = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                color = inkColor
+                strokeWidth = 3f
+            }
+            canvas.drawPath(creaPathAndroid(forma, rect), b)
         }
     }
 }

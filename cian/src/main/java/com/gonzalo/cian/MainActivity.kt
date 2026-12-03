@@ -34,6 +34,7 @@ private sealed interface Pantalla {
     data object Principal : Pantalla
     data class Ficha(val albumId: String) : Pantalla
     data class Editor(val albumId: String, val paginaId: String) : Pantalla
+    data class Lector(val albumId: String) : Pantalla
     data class ExportarPdf(val albumId: String) : Pantalla
     data class Drive(
         val onElegirFoto: ((String, String, String) -> Unit)? = null,
@@ -84,6 +85,7 @@ private fun AltairApp() {
             albumId = actual.albumId,
             onVolver = ::volver,
             onEditarPagina = { albId, pagId -> irA(Pantalla.Editor(albId, pagId)) },
+            onHojearAlbum = { albId -> irA(Pantalla.Lector(albId)) },
             onExportarPdf = { albId -> irA(Pantalla.ExportarPdf(albId)) },
             onAbrirDrive = { irA(Pantalla.Drive()) },
         )
@@ -93,6 +95,11 @@ private fun AltairApp() {
             paginaIdInicial = actual.paginaId,
             onVolver = ::volver,
             onExportarPdf = { albId -> irA(Pantalla.ExportarPdf(albId)) },
+        )
+
+        is Pantalla.Lector -> PantLector(
+            albumId = actual.albumId,
+            onVolver = ::volver,
         )
 
         is Pantalla.ExportarPdf -> PantExportarPdf(
