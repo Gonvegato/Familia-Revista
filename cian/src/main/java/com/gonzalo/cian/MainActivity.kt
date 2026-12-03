@@ -78,7 +78,6 @@ private fun AltairApp() {
             paginaIdInicial = actual.paginaId,
             onVolver = ::volver,
             onExportarPdf = { albId -> irA(Pantalla.ExportarPdf(albId)) },
-            onAbrirDrivePicker = { cb -> irA(Pantalla.Drive(cb)) },
         )
 
         is Pantalla.ExportarPdf -> PantExportarPdf(

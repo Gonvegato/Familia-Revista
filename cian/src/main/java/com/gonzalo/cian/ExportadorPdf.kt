@@ -55,7 +55,7 @@ object ExportadorPdf {
             for (foto in pag.fotos) {
                 if (DriveAltair.archivoLocalSiExiste(ctx, foto) == null && foto.driveId.isNotBlank()) {
                     onProgreso("Descargando fotos de Drive (${++bajadas}/$totalFotos)…")
-                    DriveAltair.descargaFotoCache(ctx, foto.driveId)
+                    DriveAltair.descargaFotoCache(ctx, foto.driveId, foto.miniaturaUrl)
                 }
             }
         }
@@ -234,8 +234,8 @@ object ExportadorPdf {
         // Decoraciones / pegatinas vectoriales
         pagina.decoraciones.forEach { deco ->
             val asset = buscaAsset(deco.assetId)
-            val dw = (asset.anchoBase / 400f) * w * deco.escala
-            val dh = (asset.altoBase / 400f) * w * deco.escala
+            val dw = (asset.anchoBase / 400f) * w * deco.escala * deco.escalaX
+            val dh = (asset.altoBase / 400f) * w * deco.escala * deco.escalaY
             val dx = deco.x * w - dw / 2f
             val dy = deco.y * h - dh / 2f
             canvas.save()

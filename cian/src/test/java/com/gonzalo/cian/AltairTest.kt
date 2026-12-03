@@ -39,12 +39,12 @@ class AltairTest {
             fondo = FondoPapel.CUADRICULA,
             marcoPorDefecto = MarcoFoto.POLAROID,
             fotos = listOf(
-                CapaFoto(id = "f1", driveId = "gd_1", nombreArchivo = "IMG_01.jpg", hueco = 0),
+                CapaFoto(id = "f1", driveId = "gd_1", nombreArchivo = "IMG_01.jpg", miniaturaUrl = "https://lh3/t1=s220", hueco = 0),
                 CapaFoto(id = "f2", driveId = "gd_2", nombreArchivo = "IMG_02.jpg", hueco = 1, rotacion = -4f),
             ),
             decoraciones = listOf(
-                CapaDecoracion(id = "d1", assetId = "sello_pasaporte", x = 0.75f, y = 0.25f, escala = 1.2f, rotacion = 12f, texto = "KIOTO"),
-                CapaDecoracion(id = "d2", assetId = "washi_petroleo", x = 0.3f, y = 0.1f, rotacion = -8f),
+                CapaDecoracion(id = "d1", assetId = "sello_pasaporte", x = 0.75f, y = 0.25f, escala = 1.2f, escalaX = 1.5f, escalaY = 0.8f, rotacion = 12f, texto = "KIOTO"),
+                CapaDecoracion(id = "d2", assetId = "washi_petroleo", x = 0.3f, y = 0.1f, escalaX = 2.4f, escalaY = 0.9f, rotacion = -8f),
             ),
             textos = listOf(
                 CapaTexto(id = "t1", texto = "06:15 AM", x = 0.5f, y = 0.88f, tamanoSp = 22f, estilo = EstiloTexto.MONO),
@@ -58,9 +58,12 @@ class AltairTest {
         assertEquals(pag.fondo, restaurada.fondo)
         assertEquals(pag.marcoPorDefecto, restaurada.marcoPorDefecto)
         assertEquals(2, restaurada.fotos.size)
+        assertEquals("https://lh3/t1=s220", restaurada.fotos[0].miniaturaUrl)
         assertEquals("gd_2", restaurada.fotos[1].driveId)
         assertEquals(2, restaurada.decoraciones.size)
         assertEquals("KIOTO", restaurada.decoraciones[0].texto)
+        assertEquals(2.4f, restaurada.decoraciones[1].escalaX, 0.001f)
+        assertEquals(0.9f, restaurada.decoraciones[1].escalaY, 0.001f)
         assertEquals(1, restaurada.textos.size)
         assertEquals(EstiloTexto.MONO, restaurada.textos[0].estilo)
     }

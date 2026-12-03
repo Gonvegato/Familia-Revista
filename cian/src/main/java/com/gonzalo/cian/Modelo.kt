@@ -203,6 +203,7 @@ data class CapaFoto(
     val driveId: String = "",
     val nombreArchivo: String = "",
     val rutaLocal: String = "",
+    val miniaturaUrl: String = "",
     val hueco: Int = 0,
     val x: Float = -1f, // < 0 significa que sigue el hueco de la disposición
     val y: Float = -1f,
@@ -212,7 +213,7 @@ data class CapaFoto(
     val marco: String = "", // vacío = usa el marco por defecto de la página
 ) {
     fun aMapa(): Map<String, Any?> = mapOf(
-        "id" to id, "gd" to driveId, "n" to nombreArchivo, "l" to rutaLocal,
+        "id" to id, "gd" to driveId, "n" to nombreArchivo, "l" to rutaLocal, "th" to miniaturaUrl,
         "h" to hueco, "x" to x.toDouble(), "y" to y.toDouble(),
         "w" to ancho.toDouble(), "ht" to alto.toDouble(), "r" to rotacion.toDouble(), "m" to marco,
     )
@@ -223,6 +224,7 @@ data class CapaFoto(
             driveId = m["gd"].comoTexto(),
             nombreArchivo = m["n"].comoTexto(),
             rutaLocal = m["l"].comoTexto(),
+            miniaturaUrl = m["th"].comoTexto(),
             hueco = m["h"].comoLong().toInt(),
             x = (m["x"] as? Number)?.toFloat() ?: -1f,
             y = (m["y"] as? Number)?.toFloat() ?: -1f,
@@ -234,20 +236,23 @@ data class CapaFoto(
     }
 }
 
-/** Pegatina, sello, cinta washi o adorno vectorial sobre la página. */
+/** Pegatina, sello, cinta washi o adorno vectorial sobre la página (soporta escala independiente en X e Y). */
 data class CapaDecoracion(
     val id: String = UUID.randomUUID().toString().take(8),
     val assetId: String,
     val x: Float = 0.5f,
     val y: Float = 0.5f,
     val escala: Float = 1f,
+    val escalaX: Float = 1f,
+    val escalaY: Float = 1f,
     val rotacion: Float = 0f,
     val colorHex: Long = 0L, // 0 = color por defecto del asset
     val texto: String = "",
 ) {
     fun aMapa(): Map<String, Any?> = mapOf(
         "id" to id, "a" to assetId, "x" to x.toDouble(), "y" to y.toDouble(),
-        "s" to escala.toDouble(), "r" to rotacion.toDouble(), "c" to colorHex, "t" to texto,
+        "s" to escala.toDouble(), "sx" to escalaX.toDouble(), "sy" to escalaY.toDouble(),
+        "r" to rotacion.toDouble(), "c" to colorHex, "t" to texto,
     )
 
     companion object {
@@ -257,6 +262,8 @@ data class CapaDecoracion(
             x = (m["x"] as? Number)?.toFloat() ?: 0.5f,
             y = (m["y"] as? Number)?.toFloat() ?: 0.5f,
             escala = (m["s"] as? Number)?.toFloat() ?: 1f,
+            escalaX = (m["sx"] as? Number)?.toFloat() ?: 1f,
+            escalaY = (m["sy"] as? Number)?.toFloat() ?: 1f,
             rotacion = (m["r"] as? Number)?.toFloat() ?: 0f,
             colorHex = m["c"].comoLong(),
             texto = m["t"].comoTexto(),
