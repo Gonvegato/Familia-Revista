@@ -69,6 +69,10 @@
             </intent-filter>
         </activity>
 
+        <receiver android:name=".WSoloFoto" android:label="@string/w_solo_foto" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_solo_foto" />
+        </receiver>
         <receiver android:name=".WFotosAlbum" android:label="@string/w_fotos_album" android:exported="false">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_fotos_album" />

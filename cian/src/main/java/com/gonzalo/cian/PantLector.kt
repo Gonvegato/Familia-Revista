@@ -57,14 +57,17 @@ fun PantLector(
     var tokenDrive by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { tokenDrive = DriveAltair.tokenValido(ctx) }
 
+    val tintaClara = Color(0xFFF4F1E8)
+    val acentoClaro = Color(0xFF6DD4B0)
+
     if (album == null || paginas.isEmpty()) {
         Box(
             Modifier.fillMaxSize().background(Color(0xFF0D1411)),
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Álbum vacío", fontFamily = Grotesca, fontWeight = FontWeight.Bold, color = Paper)
-                EnlaceRevista("← Volver", color = AcentoCabecera, onClick = onVolver)
+                Text("Álbum vacío", fontFamily = Grotesca, fontWeight = FontWeight.Bold, color = tintaClara)
+                EnlaceRevista("← Volver", color = acentoClaro, onClick = onVolver)
             }
         }
         return
@@ -201,7 +204,7 @@ fun PantLector(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                EnlaceRevista("← Volver", color = Paper.copy(alpha = 0.88f)) {
+                EnlaceRevista("← Volver", color = tintaClara) {
                     Vibra.clic(vista)
                     onVolver()
                 }
@@ -210,14 +213,14 @@ fun PantLector(
                     fontFamily = Grotesca,
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 14.sp,
-                    color = Paper,
+                    color = tintaClara,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                 )
                 EnlaceRevista(
                     texto = if (exportandoLamina) "Guardando…" else "Compartir lámina ↗",
-                    color = AcentoCabecera,
+                    color = acentoClaro,
                 ) {
                     if (!exportandoLamina) {
                         exportandoLamina = true
@@ -273,7 +276,7 @@ fun PantLector(
                         fontFamily = Grotesca,
                         fontWeight = FontWeight.Black,
                         fontSize = 22.sp,
-                        color = if (pagerState.currentPage > 0) Paper else Paper.copy(alpha = 0.25f),
+                        color = if (pagerState.currentPage > 0) tintaClara else tintaClara.copy(alpha = 0.28f),
                         modifier = Modifier
                             .clickable(enabled = pagerState.currentPage > 0) {
                                 scope.launch { pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0)) }
@@ -286,14 +289,14 @@ fun PantLector(
                         fontWeight = FontWeight.Bold,
                         fontSize = 11.sp,
                         letterSpacing = 1.2.sp,
-                        color = Paper.copy(alpha = 0.85f),
+                        color = tintaClara.copy(alpha = 0.88f),
                     )
                     Text(
                         "›",
                         fontFamily = Grotesca,
                         fontWeight = FontWeight.Black,
                         fontSize = 22.sp,
-                        color = if (pagerState.currentPage < pliegos.lastIndex) Paper else Paper.copy(alpha = 0.25f),
+                        color = if (pagerState.currentPage < pliegos.lastIndex) tintaClara else tintaClara.copy(alpha = 0.28f),
                         modifier = Modifier
                             .clickable(enabled = pagerState.currentPage < pliegos.lastIndex) {
                                 scope.launch { pagerState.animateScrollToPage((pagerState.currentPage + 1).coerceAtMost(pliegos.lastIndex)) }
@@ -310,7 +313,7 @@ fun PantLector(
                                 Modifier
                                     .size(if (act) 18.dp else 6.dp, 6.dp)
                                     .clip(CircleShape)
-                                    .background(if (act) AcentoCabecera else Paper.copy(alpha = 0.30f))
+                                    .background(if (act) acentoClaro else tintaClara.copy(alpha = 0.35f))
                                     .clickable { scope.launch { pagerState.animateScrollToPage(i) } }
                             )
                         }

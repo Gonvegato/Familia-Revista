@@ -12,8 +12,8 @@ android {
         applicationId = "com.gonzalo.cian"
         minSdk = 29
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.5.2"
+        versionCode = 10
+        versionName = "0.5.3"
     }
     buildTypes {
         getByName("release") {

@@ -56,7 +56,7 @@ import kotlin.math.roundToInt
  *  - Redimensionables en muchos tamaños (desde 2×1 / 2×2 hasta 4×4 / 5×4) con maquetación adaptativa.
  *  - Incluye `WFotosAlbum` para ver y recorrer directamente las fotos de dentro de un álbum desde el escritorio.
  */
-enum class WTipo { FOTOS_ALBUM, PORTADA, ESTANTERIA, RECUERDO, MARCA, MARCA_PAPEL }
+enum class WTipo { SOLO_FOTO, FOTOS_ALBUM, PORTADA, ESTANTERIA, RECUERDO, MARCA, MARCA_PAPEL }
 
 abstract class WBase(private val tipo: WTipo) : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) =
@@ -78,6 +78,7 @@ abstract class WBase(private val tipo: WTipo) : AppWidgetProvider() {
     }
 }
 
+class WSoloFoto : WBase(WTipo.SOLO_FOTO)
 class WFotosAlbum : WBase(WTipo.FOTOS_ALBUM)
 class WPortadaAlbum : WBase(WTipo.PORTADA)
 class WEstanteria : WBase(WTipo.ESTANTERIA)
@@ -414,6 +415,7 @@ object Widgets {
     fun tipoDe(ctx: Context, id: Int): WTipo {
         val cn = AppWidgetManager.getInstance(ctx).getAppWidgetInfo(id)?.provider?.className.orEmpty()
         return when {
+            cn.endsWith("WSoloFoto") -> WTipo.SOLO_FOTO
             cn.endsWith("WFotosAlbum") -> WTipo.FOTOS_ALBUM
             cn.endsWith("WPortadaAlbum") -> WTipo.PORTADA
             cn.endsWith("WEstanteria") -> WTipo.ESTANTERIA
@@ -425,6 +427,7 @@ object Widgets {
     }
 
     private fun claseDe(tipo: WTipo): Class<out WBase> = when (tipo) {
+        WTipo.SOLO_FOTO -> WSoloFoto::class.java
         WTipo.FOTOS_ALBUM -> WFotosAlbum::class.java
         WTipo.PORTADA -> WPortadaAlbum::class.java
         WTipo.ESTANTERIA -> WEstanteria::class.java
@@ -538,6 +541,7 @@ object Widgets {
         val h = opt.getInt(if (land) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
         if (w > 40 && h > 40) return w.toFloat() to h.toFloat()
         return when (tipo) {
+            WTipo.SOLO_FOTO -> 240f to 240f
             WTipo.FOTOS_ALBUM -> 320f to 250f
             WTipo.PORTADA -> 240f to 240f
             WTipo.ESTANTERIA -> 320f to 165f
@@ -617,12 +621,61 @@ object Widgets {
     }
 
     private suspend fun construirPagina(ctx: Context, tipo: WTipo, id: Int, w: Float, h: Float): PaginaWidget = when (tipo) {
+        WTipo.SOLO_FOTO -> widgetSoloFoto(ctx, id, w, h)
         WTipo.FOTOS_ALBUM -> widgetFotosAlbum(ctx, id, w, h)
         WTipo.PORTADA -> widgetPortada(ctx, id, w, h)
         WTipo.ESTANTERIA -> widgetEstanteria(ctx, id, w, h)
         WTipo.RECUERDO -> widgetRecuerdo(ctx, id, w, h)
         WTipo.MARCA -> widgetMarca(ctx, id, w, h)
         WTipo.MARCA_PAPEL -> widgetMarcaPapel(ctx, id, w, h)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // 0. SOLO FOTO (solo la foto a sangre, con marco de color o con barra superior)
+    // ─────────────────────────────────────────────────────────────────────────────
+    private suspend fun widgetSoloFoto(ctx: Context, id: Int, w: Float, h: Float): PaginaWidget {
+        val albumes = RepositorioAltair.albumes()
+        val album = fijoDe(ctx, id)?.let { RepositorioAltair.album(it) } ?: albumes.firstOrNull()
+        if (album == null) {
+            return PaginaWidget(listOf(ZonaWidget(0f, 0f, w, h, piAbrirApp(ctx, id * 70)))) {
+                fondo()
+                ante("ALTAIR", 14f, 12f, w - 28f)
+                pon(titular("Añade un álbum para ver su foto aquí", w - 28f, h - 42f, 16f, 11f, 3), 14f, 36f)
+            }
+        }
+        val paginas = RepositorioAltair.paginasDe(album.id)
+        val fotos = fotosDeAlbum(album, paginas)
+        val total = fotos.size
+        val idx = if (total > 0) ((indiceDe(ctx, id) % total) + total) % total else 0
+        val fotoAct = fotos.getOrNull(idx)
+        val bmp = if (fotoAct != null) {
+            cargarBitmapFoto(ctx, fotoAct, maxPx = 1400, preferirHd = true)
+        } else {
+            cargarBitmapPortada(ctx, album, maxPx = 1400, preferirHd = true)
+        }
+        val filtroAct = fotoAct?.let { filtroEfectivo(it, album.filtroAlbum) } ?: album.filtroAlbum
+        val piAbrir = piAbrirAlbum(ctx, album.id, lector = true, req = id * 70 + 1)
+
+        return PaginaWidget(listOf(ZonaWidget(0f, 0f, w, h, piAbrir, album.titulo))) {
+            fondo()
+            when (estilo) {
+                EstiloWidget.CABECERA -> {
+                    val barH = 26f
+                    c.drawRect(0f, 0f, w, barH, lleno(colorBanda))
+                    val tit = capa(album.titulo.uppercase(ES_W), tp(fNegrita, 9.5f, textoBanda, 0.14f), w - 24f, 1)
+                    pon(tit, 12f, (barH - tit.height) / 2f)
+                    foto(bmp, RectF(0f, barH, w, h), rad = 0f, fallbackTexto = album.titulo, borde = false, filtro = filtroAct)
+                }
+                EstiloWidget.TENIDO, EstiloWidget.ACENTO -> {
+                    val m = 7f
+                    foto(bmp, RectF(m, m, w - m, h - m), rad = (radio - m).coerceAtLeast(8f), fallbackTexto = album.titulo, borde = false, filtro = filtroAct)
+                }
+                else -> {
+                    // COMO_AHORA (solo la foto a sangre) y MARCO (solo la foto con el borde grueso del acento encima en terminar())
+                    foto(bmp, RectF(0f, 0f, w, h), rad = 0f, fallbackTexto = album.titulo, borde = false, filtro = filtroAct)
+                }
+            }
+        }
     }
 
     // ─────────────────────────────────────────────────────────────────────────────

@@ -34,7 +34,7 @@ class ConfigWidgetActivity : EstiloWidgetActivity() {
     override fun repintar(id: Int) = Widgets.repintar(this, id)
 
     override fun despues(id: Int): Boolean {
-        if (Widgets.tipoDe(this, id) !in setOf(WTipo.FOTOS_ALBUM, WTipo.PORTADA)) return false
+        if (Widgets.tipoDe(this, id) !in setOf(WTipo.SOLO_FOTO, WTipo.FOTOS_ALBUM, WTipo.PORTADA)) return false
         setContent {
             AltairTheme {
                 ElegirAlbumWidget { albumId ->

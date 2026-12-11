@@ -3,6 +3,8 @@
     <!-- Con el tema «como el sistema», el widget lleva los dos dibujos y se ve el que toca (0 visible, 2 oculto) -->
     <integer name="w_dia">0</integer>
     <integer name="w_noche">2</integer>
+    <string name="w_solo_foto">Solo foto</string>
+    <string name="w_solo_foto_d">Solo la foto de tu álbum, a sangre, con marco de color o con barra superior según el estilo que elijas.</string>
     <string name="w_fotos_album">Fotos del álbum</string>
     <string name="w_fotos_album_d">Ve y recorre directamente las fotos de dentro de un álbum desde tu escritorio, con flechas y rejilla en grande.</string>
     <string name="w_portada_album">Portada de álbum</string>
