@@ -39,6 +39,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -122,6 +123,7 @@ fun PantEditor(
 
     // Estado UI sin apilamientos
     var panelAbierto by remember { mutableStateOf(PanelEditor.NINGUNO) }
+    var panelExpandido by remember { mutableStateOf(false) }
     var catDisposicion by remember { mutableStateOf(CategoriaDisposicion.TODAS) }
     var huecoSelIdx by remember { mutableStateOf<Int?>(null) }
     var subMenuFoto by remember { mutableStateOf(SubMenuFoto.NINGUNO) }
@@ -1038,15 +1040,35 @@ fun PantEditor(
                 }
 
                 panelAbierto != PanelEditor.NINGUNO -> {
-                    val alturaPanel = if (panelAbierto == PanelEditor.DISPOSICION) 340.dp else 285.dp
+                    val screenH = LocalConfiguration.current.screenHeightDp
+                    val alturaPanel = when {
+                        panelExpandido -> (screenH * 0.78f).coerceAtLeast(460f).dp
+                        panelAbierto in setOf(PanelEditor.DISPOSICION, PanelEditor.FOTOS, PanelEditor.PEGATINAS) ->
+                            (screenH * 0.56f).coerceIn(380f, 540f).dp
+                        else -> (screenH * 0.46f).coerceIn(320f, 440f).dp
+                    }
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .heightIn(max = alturaPanel)
+                            .height(alturaPanel)
                             .background(Crudo)
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable { panelExpandido = !panelExpandido }
+                                .padding(bottom = 2.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(40.dp, 4.dp)
+                                    .clip(CircleShape)
+                                    .background(Charcoal.copy(alpha = 0.25f))
+                            )
+                        }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Etiqueta(
                                 when (panelAbierto) {
@@ -1059,7 +1081,19 @@ fun PantEditor(
                                 },
                                 color = Acento,
                             )
-                            EnlaceRevista("Cerrar ✕") { panelAbierto = PanelEditor.NINGUNO }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                EnlaceRevista(
+                                    if (panelExpandido) "⤡ Reducir" else "⤢ Ampliar",
+                                    acento = true,
+                                ) { panelExpandido = !panelExpandido }
+                                EnlaceRevista("Cerrar ✕") {
+                                    panelExpandido = false
+                                    panelAbierto = PanelEditor.NINGUNO
+                                }
+                            }
                         }
 
                         when (panelAbierto) {
@@ -1082,6 +1116,7 @@ fun PantEditor(
                                 }
                                 LazyVerticalGrid(
                                     columns = GridCells.Fixed(3),
+                                    modifier = Modifier.weight(1f).fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
@@ -1122,6 +1157,7 @@ fun PantEditor(
                                     album = album,
                                     fotosUsadasClaves = usadas,
                                     tokenDrive = tokenDrive,
+                                    modifier = Modifier.weight(1f).fillMaxWidth(),
                                     onElegirCapaBandeja = { capa -> insertaCapaEnHueco(huecoObjetivo, capa) },
                                     onAnadirMasDrive = { mostrarDriveAnadirMas = true },
                                     onAnadirMasMovil = { pickerAnadirMasMovil.launch("image/*") },
@@ -1157,6 +1193,7 @@ fun PantEditor(
                                     } else {
                                         LazyVerticalGrid(
                                             columns = GridCells.Fixed(4),
+                                            modifier = Modifier.weight(1f).fillMaxWidth(),
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             verticalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
@@ -1182,6 +1219,7 @@ fun PantEditor(
                                     val itemsCat = remember(categoriaAsset) { CATALOGO_ASSETS.filter { it.categoria == categoriaAsset } }
                                     LazyVerticalGrid(
                                         columns = GridCells.Fixed(4),
+                                        modifier = Modifier.weight(1f).fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
@@ -1214,6 +1252,7 @@ fun PantEditor(
                                 }
                                 LazyVerticalGrid(
                                     columns = GridCells.Fixed(2),
+                                    modifier = Modifier.weight(1f).fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
@@ -1459,6 +1498,7 @@ private fun PanelFotosRapidas(
     album: Album,
     fotosUsadasClaves: Set<String>,
     tokenDrive: String,
+    modifier: Modifier = Modifier,
     onElegirCapaBandeja: (CapaFoto) -> Unit,
     onAnadirMasDrive: () -> Unit,
     onAnadirMasMovil: () -> Unit,
@@ -1521,7 +1561,7 @@ private fun PanelFotosRapidas(
         cargando = false
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             BotonAccionFoto(
                 "+ Añadir más",
@@ -1557,10 +1597,10 @@ private fun PanelFotosRapidas(
                 )
             } else {
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(4),
+                    columns = GridCells.Fixed(3),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.heightIn(max = 165.dp),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
                 ) {
                     items(album.fotosBandeja, key = { it.id }) { capa ->
                         val clave = if (capa.driveId.isNotBlank()) "gd:${capa.driveId}" else "loc:${capa.rutaLocal}"
@@ -1601,11 +1641,11 @@ private fun PanelFotosRapidas(
                                     Modifier
                                         .align(Alignment.TopEnd)
                                         .padding(3.dp)
-                                        .size(16.dp)
+                                        .size(18.dp)
                                         .background(Acento),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Text("✓", fontSize = 9.sp, fontWeight = FontWeight.Black, color = SobreAcento)
+                                    Text("✓", fontSize = 10.sp, fontWeight = FontWeight.Black, color = SobreAcento)
                                 }
                             }
                         }
@@ -1635,10 +1675,10 @@ private fun PanelFotosRapidas(
                 )
             } else {
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(4),
+                    columns = GridCells.Fixed(3),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.heightIn(max = 155.dp),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
                 ) {
                     items(fotos, key = { it.id }) { foto ->
                         val localThumb = remember(foto.id, versionCache) { CacheMiniaturasDrive.miniaturaLocal(ctx, foto.id) }
