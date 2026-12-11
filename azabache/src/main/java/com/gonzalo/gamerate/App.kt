@@ -1034,7 +1034,7 @@ private fun AppContenido(
         if (Mode.viewP) { Mode.viewP = false; Mode.calP = false }
         val k = myKinds.find { it.id == a.getOrNull(1)?.toIntOrNull() } ?: GAMES
         if (a[0] == "home") go(0)
-        else if (a[0] == "diario") { diaryKind = k.id; go(4) }
+        else if (a[0] == "diario") { if (a.getOrNull(1) == "todo") ponDiarioTodo(true) else diaryKind = k.id; go(4) }
         // El aviso del diario: a escribir lo de hoy
         else if (a[0] == "escribir") { go(4); escribiendo = Triple(today(), null, emptyList()) }
         else if (a[0] == "empezar") {
@@ -1192,8 +1192,9 @@ private fun AppContenido(
                         var dias by remember { mutableStateOf<List<Dia>?>(null) }
                         val shots = emptyList<Shot>()
                         // Al abrirlo, lo último que han subido las hermanas (lo jugado en Hiedra, lo leído en Marfil, lo escrito en Cobalto)
+                        val cambiosFam = com.gonzalo.familia.LaFamilia.cambios
                         LaunchedEffect(dePareja, vuelve) { if (!dePareja) Hermanas.pronto(ctx, ya = true) }
-                        LaunchedEffect(dks, games, plays, books, bplays, extra, extraPlays, notas, p, dePareja, syncTick, vuelve, diaryAll, Hermanas.version) {
+                        LaunchedEffect(dks, games, plays, books, bplays, extra, extraPlays, notas, p, dePareja, syncTick, vuelve, diaryAll, Hermanas.version, cambiosFam) {
                             val fichas = dks.map { k -> Triple(k, if (dePareja) p!!.games(k) else gamesOf(k), if (dePareja) p!!.plays(k) else playsOf(k)) }
                             val conLibros = dks.any { it.isBook }
                             val conJuegos = dks.any { it.isGame }
@@ -1207,7 +1208,8 @@ private fun AppContenido(
                                     if (conLibros) Hermanas.leidoPorDia(ctx) else emptyMap(),
                                     if (conJuegos) Hermanas.jugadoPorDia(ctx) else emptyMap(),
                                     if (conLibros) Hermanas.subrayados(ctx) else emptyMap(), emptyList(), solo,
-                                    palabras = Hermanas.palabras(ctx)
+                                    palabras = Hermanas.palabras(ctx),
+                                    albumes = if (solo == null) Hermanas.albumesPorDia() else emptyMap()
                                 )
                                 diasDelDiario(f)
                             }
@@ -1247,7 +1249,8 @@ private fun AppContenido(
                                 escribir = { d, n -> escribiendo = Triple(d, n, emptyList()) },
                                 apuntar = { k, pl -> section = k.id; memoFor = pl to null },
                                 abrirRef = { r -> refKind(r)?.let { (k, id) -> abrirFicha(k, id) } },
-                                aviso = { avisoDiario = true }
+                                aviso = { avisoDiario = true },
+                                abrirAlbum = { alb -> Hermanas.abrirEnAltair(ctx, alb.id) }
                             ),
                             onBack = null
                         )

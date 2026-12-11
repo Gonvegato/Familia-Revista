@@ -73,6 +73,13 @@ class MainActivity : ComponentActivity() {
         }
         // Mau, el gato de la familia (abajo: Hathor no tiene barra de pestañas que no deba tapar)
         MauMovil.pon(this, "mostaza", Lugar.CASA)
+        if (savedInstanceState == null && com.gonzalo.mau.ui.Mau.iniciado && com.gonzalo.mau.ui.Mau.cerebro.primeraVezHoy("mostaza_hola", com.gonzalo.mau.ui.Mau.ahora())) {
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                if (!isFinishing && !isDestroyed && com.gonzalo.mau.ui.Mau.iniciado) {
+                    com.gonzalo.mau.ui.Mau.di(com.gonzalo.mau.ui.Mau.cerebro.elige(com.gonzalo.mau.Frases.verAlgo))
+                }
+            }, 3_200)
+        }
     }
 
     /** La sala va a pantalla completa (en una tablet, sin las barras del sistema; en la tele no las hay); fuera de ella, como siempre. */

@@ -57,9 +57,13 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.gonzalo.familia.LaFamilia
+import com.gonzalo.familia.MauFuera
+import com.gonzalo.familia.MauLugar
+import com.gonzalo.familia.MauMargenAbajo
 import com.gonzalo.familia.Vibra
 import com.gonzalo.familia.nucleo.GoogleDrive
 import com.gonzalo.familia.pasoDePagina
+import com.gonzalo.mau.Lugar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -173,6 +177,22 @@ fun PantEditor(
         if (paginas.isNotEmpty() && pagerState.currentPage >= paginas.size) {
             pagerState.scrollToPage(paginas.lastIndex)
         }
+    }
+
+    MauMargenAbajo(56.dp)
+    if (
+        panelAbierto != PanelEditor.NINGUNO ||
+        huecoSelIdx != null ||
+        decoSelId != null ||
+        textoSelId != null ||
+        encuadrandoHuecoIdx != null ||
+        mostrarGestorPaginas ||
+        mostrarDrivePicker ||
+        mostrarDriveAnadirMas
+    ) {
+        MauFuera()
+    } else {
+        MauLugar(Lugar.FOTOS)
     }
 
     fun guardar(nueva: PaginaAlbum, registrarUndo: Boolean = true) {
@@ -332,13 +352,13 @@ fun PantEditor(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .background(Charcoal)
+                    .background(BarraOscuraFondo)
                     .statusBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                EnlaceRevista("← Álbum", color = Paper.copy(alpha = 0.84f), onClick = onVolver)
+                EnlaceRevista("← Álbum", color = BarraOscuraTinta.copy(alpha = 0.84f), onClick = onVolver)
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -347,7 +367,7 @@ fun PantEditor(
                     Text(
                         "‹",
                         fontFamily = Grotesca, fontWeight = FontWeight.Black, fontSize = 20.sp,
-                        color = if (idxPagina > 0) Paper else Paper.copy(alpha = 0.25f),
+                        color = if (idxPagina > 0) BarraOscuraTinta else BarraOscuraTinta.copy(alpha = 0.25f),
                         modifier = Modifier
                             .clickable(enabled = idxPagina > 0) {
                                 limpiaSeleccion()
@@ -359,19 +379,19 @@ fun PantEditor(
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
-                            .background(Paper.copy(alpha = 0.1f))
+                            .background(BarraOscuraTinta.copy(alpha = 0.1f))
                             .clickable { mostrarGestorPaginas = true }
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                     ) {
                         Text(
                             "PÁG %02d / %02d ▾".format(idxPagina + 1, paginas.size),
-                            fontFamily = Grotesca, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Paper,
+                            fontFamily = Grotesca, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = BarraOscuraTinta,
                         )
                     }
                     Text(
                         "›",
                         fontFamily = Grotesca, fontWeight = FontWeight.Black, fontSize = 20.sp,
-                        color = if (idxPagina < paginas.lastIndex) Paper else Paper.copy(alpha = 0.25f),
+                        color = if (idxPagina < paginas.lastIndex) BarraOscuraTinta else BarraOscuraTinta.copy(alpha = 0.25f),
                         modifier = Modifier
                             .clickable(enabled = idxPagina < paginas.lastIndex) {
                                 limpiaSeleccion()
@@ -383,7 +403,7 @@ fun PantEditor(
                     Text(
                         "+",
                         fontFamily = Grotesca, fontWeight = FontWeight.Black, fontSize = 17.sp,
-                        color = AcentoCabecera,
+                        color = BarraOscuraAcento,
                         modifier = Modifier
                             .clickable {
                                 limpiaSeleccion()
@@ -411,7 +431,7 @@ fun PantEditor(
                         fontFamily = Grotesca,
                         fontWeight = FontWeight.Black,
                         fontSize = 16.sp,
-                        color = if (puedeDeshacer) Paper else Paper.copy(alpha = 0.28f),
+                        color = if (puedeDeshacer) BarraOscuraTinta else BarraOscuraTinta.copy(alpha = 0.28f),
                         modifier = Modifier
                             .clickable(enabled = puedeDeshacer) { deshacer() }
                             .padding(horizontal = 3.dp, vertical = 2.dp),
@@ -421,7 +441,7 @@ fun PantEditor(
                         fontFamily = Grotesca,
                         fontWeight = FontWeight.Black,
                         fontSize = 16.sp,
-                        color = if (puedeRehacer) Paper else Paper.copy(alpha = 0.28f),
+                        color = if (puedeRehacer) BarraOscuraTinta else BarraOscuraTinta.copy(alpha = 0.28f),
                         modifier = Modifier
                             .clickable(enabled = puedeRehacer) { rehacer() }
                             .padding(horizontal = 3.dp, vertical = 2.dp),
@@ -431,7 +451,7 @@ fun PantEditor(
                         fontFamily = Grotesca,
                         fontWeight = FontWeight.Black,
                         fontSize = 15.sp,
-                        color = AcentoCabecera,
+                        color = BarraOscuraAcento,
                         modifier = Modifier
                             .clickable(enabled = !exportandoLamina) {
                                 exportandoLamina = true
@@ -445,13 +465,14 @@ fun PantEditor(
                                             totalPaginas = paginas.size,
                                         )
                                         ExportadorPdf.compartirPaginaImagen(ctx, f, album.titulo)
+                                        MauAltair.laminaLista()
                                     }
                                     exportandoLamina = false
                                 }
                             }
                             .padding(horizontal = 3.dp, vertical = 2.dp),
                     )
-                    EnlaceRevista("PDF →", color = AcentoCabecera) { onExportarPdf(album.id) }
+                    EnlaceRevista("PDF →", color = BarraOscuraAcento) { onExportarPdf(album.id) }
                 }
             }
 
@@ -880,7 +901,7 @@ fun PantEditor(
                                 }
                                 Text(
                                     "ELIMINAR",
-                                    fontFamily = Body, fontWeight = FontWeight.Black, fontSize = 10.sp, color = Color(0xFFB43B2A),
+                                    fontFamily = Body, fontWeight = FontWeight.Black, fontSize = 10.sp, color = Peligro,
                                     modifier = Modifier.clickable {
                                         guardar(pagina.copy(decoraciones = pagina.decoraciones.filterNot { it.id == decoSel.id }))
                                         decoSelId = null
@@ -1006,7 +1027,7 @@ fun PantEditor(
                                 }
                                 Text(
                                     "BORRAR",
-                                    fontFamily = Body, fontWeight = FontWeight.Black, fontSize = 10.sp, color = Color(0xFFB43B2A),
+                                    fontFamily = Body, fontWeight = FontWeight.Black, fontSize = 10.sp, color = Peligro,
                                     modifier = Modifier.clickable {
                                         guardar(pagina.copy(textos = pagina.textos.filterNot { it.id == txtSel.id }))
                                         textoSelId = null
@@ -1932,7 +1953,7 @@ private fun OverlayGestorPaginas(
                                         onCambioOrden()
                                     })
                                 if (paginas.size > 1) {
-                                    Text("✕", fontSize = 12.sp, color = Color(0xFFB43B2A),
+                                    Text("✕", fontSize = 12.sp, color = Peligro,
                                         modifier = Modifier.clickable {
                                             RepositorioAltair.borraPagina(pagItem.id)
                                             onCambioOrden()
@@ -1962,12 +1983,12 @@ private fun BotonAccionFoto(
     }
     val fg = when {
         destacado -> SobreAcento
-        peligro -> Color(0xFFB43B2A)
+        peligro -> Peligro
         else -> Charcoal
     }
     val brd = when {
         destacado -> Acento
-        peligro -> Color(0xFFB43B2A)
+        peligro -> Peligro
         else -> Line
     }
     Box(

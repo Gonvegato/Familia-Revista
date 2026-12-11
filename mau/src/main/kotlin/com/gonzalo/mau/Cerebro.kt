@@ -15,7 +15,9 @@ enum class Lugar(val pose: Pose, val dormirTras: Long?) {
     /** Viendo una peli, una serie o un partido: de espaldas, mira contigo. No habla ni se duerme. */
     VIENDO(Pose.VIENDO, null),
     /** En Bastet: con su ovillo. */
-    JUGANDO(Pose.JUGANDO, 3 * 60_000L)
+    JUGANDO(Pose.JUGANDO, 3 * 60_000L),
+    /** En Altair: con su cámara entre álbumes y recuerdos. */
+    FOTOS(Pose.FOTOGRAFIANDO, 8 * 60_000L)
 }
 
 /** Dónde se esconde (solo enseña las orejas). */

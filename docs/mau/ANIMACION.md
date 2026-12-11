@@ -50,21 +50,25 @@ Cómo encajan «escondido» y «sentado»: los dos se dibujan a la misma escala.
 | jugando | (64, 198) | (95.7, 151.7) | (80, 98) | (125.6, 104.4) | (100.1, 120) | patas (88, 162) / (114, 168); ovillo (170, 197) |
 | ronroneando | (138, 206) | (96.7, 112.7) | (81, 59) | (126.6, 65.4) | (101.1, 81) | — |
 | bostezando | (138, 206) | (104.3, 107.7) | (74.4, 60.4) | (120, 54) | (99.9, 76) | — |
+| fotografiando | (138, 206) | (100, 112) | (77, 61) | (123, 61) | (100, 81) | camara (100, 176) |
 | escondido | — | (100, 120) | (77, 69) | (123, 69) | — | — |
 
 En todas, salvo «durmiendo», el pivote de cuerpo es (100, 214).
 
-## Paleta definitiva (sin cambios respecto al encargo)
+## Paleta rediseñada (12 posturas)
 
 | Uso | Color |
 |---|---|
-| Pelo, pupila | #141414 |
-| Pelo en luz (muslos, línea entre patas, borde de la cola o de la pata cuando pasan por delante del cuerpo) | #2A2626 |
-| Interior de las orejas, interior de la boca | #3A2C2C |
-| Ojos, ojos cerrados, colgante, mantequilla | #E8C34A |
-| Brillo del ojo, rayas de la bufanda | #FFFFFF |
-| Nariz, lengua, ovillo y su hebra, tapa del libro, rayas de las palomitas | #8A5252 |
-| Bigotes, boca, líneas de texto, cañón de la pluma | #6A6A6A |
-| Contorno | #4A4444 |
-| Accesorios crema (con filo #141414 de 1,5 para que no desaparezcan sobre el fondo crema), vueltas del ovillo, colmillos | #F8F0D4 |
-| Collar y bufanda | #COLLAR |
+| Pelo, pupila, contorno de gafas | #141414 |
+| Pelo en luz (muslos, pecho, patitas) | #252222 |
+| Interior de las orejas, boquita | #4E3436 |
+| Ojos (iris cálido), cascabel, mantequilla, chispas | #E8C34A |
+| Sombra superior del ojo | #CFA228 |
+| Brillo del ojo | #FFFFFF |
+| Reflejo de la lente («fotografiando») | #58B598 |
+| Nariz, lengua | #A66062 |
+| Ovillo, tapa del libro, rayas de las palomitas | #8A5252 |
+| Bigotes, boca | #756E6E / #6B6262 |
+| Contorno fino (separación en fondo claro y oscuro) | #433E3E |
+| Accesorios crema (cámara, papel, gafas, pluma, palomitas, colmillos) | #F8F0D4 |
+| Collar, bufanda, marcapáginas, correa de cámara | #COLLAR |

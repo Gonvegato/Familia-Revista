@@ -426,7 +426,7 @@ object Widgets {
         }
     }
 
-    private fun claseDe(tipo: WTipo): Class<out WBase> = when (tipo) {
+    internal fun claseDe(tipo: WTipo): Class<out WBase> = when (tipo) {
         WTipo.SOLO_FOTO -> WSoloFoto::class.java
         WTipo.FOTOS_ALBUM -> WFotosAlbum::class.java
         WTipo.PORTADA -> WPortadaAlbum::class.java
@@ -581,6 +581,17 @@ object Widgets {
         val tipo = tipoDe(ctx, id)
         val (w, h) = tamanoDp(ctx, mgr, id, tipo)
         val pagina = construirPagina(ctx, tipo, id, w, h)
+        val s = escala(ctx, w, h, 1)
+        PreviasWidget(w, h, pagina.sinFondo) { estilo, noche ->
+            pagina.bitmap(ctx, w, h, noche, s, estilo)
+        }
+    }
+
+    suspend fun previaParaTipo(ctx: Context, tipo: WTipo): PreviasWidget = withContext(Dispatchers.IO) {
+        preparar(ctx)
+        val mgr = AppWidgetManager.getInstance(ctx)
+        val (w, h) = tamanoDp(ctx, mgr, -1, tipo)
+        val pagina = construirPagina(ctx, tipo, -1, w, h)
         val s = escala(ctx, w, h, 1)
         PreviasWidget(w, h, pagina.sinFondo) { estilo, noche ->
             pagina.bitmap(ctx, w, h, noche, s, estilo)

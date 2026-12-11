@@ -321,4 +321,108 @@ class AltairTest {
         assertEquals(2, combinadas.size)
         assertEquals(listOf("gd_10", "gd_20"), combinadas.map { it.driveId })
     }
+
+    @Test
+    fun albumArchivadoSerializaYDeserializaCorrectamente() {
+        val original = Album(id = "alb_arch", titulo = "Archivo Antiguo", archivado = true)
+        val restaurado = Album.desdeCamposCuenta(original.id, original.aCamposCuenta())
+        assertTrue(restaurado.archivado)
+        val activo = Album.desdeCamposCuenta("alb_act", Album(id = "alb_act", titulo = "Activo").aCamposCuenta())
+        assertFalse(activo.archivado)
+    }
+
+    @Test
+    fun reordenarListaPaginasMueveYActualizaOrden() {
+        val p0 = PaginaAlbum(id = "p0", albumId = "a1", orden = 0)
+        val p1 = PaginaAlbum(id = "p1", albumId = "a1", orden = 1)
+        val p2 = PaginaAlbum(id = "p2", albumId = "a1", orden = 2)
+        val movida = RepositorioAltair.reordenarListaPaginas(listOf(p0, p1, p2), 0, 2)
+        assertEquals(listOf("p1", "p2", "p0"), movida.map { it.id })
+        assertEquals(listOf(0, 1, 2), movida.map { it.orden })
+    }
+
+    @Test
+    fun busquedaProfundaEncuentraEnTitulosNotasEtiquetasYRutasSinTildes() {
+        val albKioto = Album(id = "a_kioto", titulo = "Templos de Otoño", lugar = "Kioto", fechaTexto = "Nov 2025")
+        val albSoria = Album(id = "a_soria", titulo = "Escapada Rural", lugar = "Soria")
+        val albArchivado = Album(id = "a_old", titulo = "Borrador Kioto", archivado = true)
+
+        val pagKioto = PaginaAlbum(
+            id = "pk1",
+            albumId = "a_kioto",
+            orden = 0,
+            pie = "Amanecer frente al pabellón dorado",
+        )
+        val pagSoria = PaginaAlbum(
+            id = "ps1",
+            albumId = "a_soria",
+            orden = 1,
+            textos = listOf(CapaTexto(texto = "Merienda en el cañón")),
+            decoraciones = listOf(CapaDecoracion(assetId = "etiqueta_kraft", texto = "BOLETUS")),
+            paradasRuta = listOf(ParadaRuta(nombre = "Calatañazor", fecha = "Día 2")),
+            fotos = listOf(CapaFoto(id = "fs1", nombreArchivo = "IMG_HAYEDO.jpg", selloFechaTexto = "'25 10 12")),
+        )
+
+        val pags = mapOf("a_kioto" to listOf(pagKioto), "a_soria" to listOf(pagSoria))
+        val lista = listOf(albKioto, albSoria, albArchivado)
+
+        // Ignora archivados y tildes
+        val rOtono = RepositorioAltair.buscarEnLista("otono", lista, pags)
+        assertEquals(listOf("a_kioto"), rOtono.map { it.album.id })
+
+        // Encuentra en nota libre de página 2
+        val rCanon = RepositorioAltair.buscarEnLista("canon", lista, pags)
+        assertEquals("a_soria", rCanon.single().album.id)
+        assertEquals("ps1", rCanon.single().paginaId)
+        assertTrue(rCanon.single().detalleCoincidencia.contains("nota"))
+
+        // Encuentra en pegatina con texto
+        val rBoletus = RepositorioAltair.buscarEnLista("boletus", lista, pags)
+        assertEquals("a_soria", rBoletus.single().album.id)
+        assertTrue(rBoletus.single().detalleCoincidencia.contains("etiqueta"))
+
+        // Encuentra en parada de ruta GPS
+        val rRuta = RepositorioAltair.buscarEnLista("calatanazor", lista, pags)
+        assertEquals("a_soria", rRuta.single().album.id)
+        assertTrue(rRuta.single().detalleCoincidencia.contains("ruta"))
+
+        // Encuentra en nombre de foto o sello fecha
+        val rFoto = RepositorioAltair.buscarEnLista("hayedo", lista, pags)
+        assertEquals("a_soria", rFoto.single().album.id)
+        assertTrue(rFoto.single().detalleCoincidencia.contains("foto"))
+    }
+
+    @Test
+    fun recuerdosParaHoyDetectaAniversariosExactos() {
+        val zona = java.time.ZoneId.of("Europe/Madrid")
+        val hoy = java.time.LocalDate.of(2026, 12, 11)
+        val haceDosAnosMs = java.time.LocalDate.of(2024, 12, 11).atTime(10, 0).atZone(zona).toInstant().toEpochMilli()
+        val hoyMs = hoy.atTime(9, 0).atZone(zona).toInstant().toEpochMilli()
+        val otroMesMs = java.time.LocalDate.of(2024, 7, 15).atTime(12, 0).atZone(zona).toInstant().toEpochMilli()
+
+        val albViejo = Album(id = "a_2024", titulo = "Puente en Lisboa", creadoEn = otroMesMs)
+        val albHoy = Album(id = "a_2026", titulo = "Hoy mismo", creadoEn = hoyMs)
+        val albOtro = Album(id = "a_julio", titulo = "Verano", creadoEn = otroMesMs)
+
+        val pagConAniversario = PaginaAlbum(
+            id = "p_aniv",
+            albumId = "a_2024",
+            fotos = listOf(CapaFoto(id = "f_aniv", driveId = "gd_aniv", fechaExifMs = haceDosAnosMs)),
+        )
+
+        val recuerdos = RepositorioAltair.recuerdosEnLista(
+            albumesLista = listOf(albViejo, albHoy, albOtro),
+            paginasPorAlbum = mapOf("a_2024" to listOf(pagConAniversario)),
+            hoy = hoy,
+            zona = zona,
+        )
+        assertEquals(1, recuerdos.size)
+        val r = recuerdos.single()
+        assertEquals("a_2024", r.album.id)
+        assertEquals("p_aniv", r.paginaId)
+        assertEquals(2024, r.anio)
+        assertEquals(2, r.aniosAtras)
+        assertTrue(r.esExactoHoy)
+        assertTrue(r.etiqueta.contains("HACE 2 AÑOS"))
+    }
 }

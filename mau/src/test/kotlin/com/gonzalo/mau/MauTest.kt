@@ -157,4 +157,37 @@ class MauTest {
         var ultima = ""
         repeat(50) { val f = c.elige(Frases.atascada); assertTrue(f != ultima); ultima = f }
     }
+
+    @Test fun fotografiandoTieneGruposYCamara() {
+        val d = dibujoDe(Pose.FOTOGRAFIANDO)
+        val ids = HashSet<String>()
+        fun mira(g: Grupo) { g.id?.let { ids += it }; g.hijos.forEach { if (it is Grupo) mira(it) } }
+        mira(d.raiz)
+        assertTrue("camara" in ids)
+        assertTrue("ojos-abiertos" in ids)
+        assertEquals(Pose.FOTOGRAFIANDO, Lugar.FOTOS.pose)
+        val a = Animador(19)
+        assertTrue(a.mueve(Pose.FOTOGRAFIANDO, 1500L).isNotEmpty())
+    }
+
+    @Test fun frasesDeTodasLasAppsSinDuplicados() {
+        val bancos = listOf(
+            Frases.buenosDias, Frases.buenasTardes, Frases.buenasNoches, Frases.madrugada,
+            Frases.volver, Frases.llegar, Frases.despertar, Frases.acariciar,
+            Frases.capituloAcabado, Frases.tardeLeyendo, Frases.objetivoLecturaLista, Frases.lecturaCasa,
+            Frases.sinEscribirHoy, Frases.atascada, Frases.escribirCasa,
+            Frases.jugar, Frases.juegoPasado, Frases.pelisVista, Frases.verAlgo, Frases.nocheDeCine,
+            Frases.diario, Frases.valorarCosa, Frases.teleDirecto, Frases.altairCasa, Frases.borradorMagicoListo
+        )
+        for (b in bancos) {
+            assertTrue(b.isNotEmpty())
+            assertEquals("duplicados en $b", b.size, b.toSet().size)
+        }
+        for (app in listOf("marfil", "hiedra", "cobalto", "azabache", "mostaza", "cobre", "cian")) {
+            assertTrue("$app sin frases", Frases.deApp(app).size >= 10)
+        }
+        assertTrue(Frases.altairCasa.size >= 15)
+        assertTrue(Frases.teleDirecto.size >= 15)
+        assertTrue(Frases.fotosCompartidas(3).contains("3"))
+    }
 }

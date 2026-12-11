@@ -83,9 +83,18 @@ class Toque(
     }
 }
 
+/** Un álbum o sesión de fotos de Altair vinculado a un día. */
+data class AlbumDia(val id: String, val titulo: String, val lugar: String, val fotos: Int)
+
 /** Un día del diario: lo escrito y lo hecho. */
-class Dia(val dia: Long, val notas: List<Nota>, val toques: List<Toque>, val palabras: Int = 0) {
-    val vacio: Boolean get() = notas.isEmpty() && toques.isEmpty() && palabras <= 0
+class Dia(
+    val dia: Long,
+    val notas: List<Nota>,
+    val toques: List<Toque>,
+    val palabras: Int = 0,
+    val albumes: List<AlbumDia> = emptyList()
+) {
+    val vacio: Boolean get() = notas.isEmpty() && toques.isEmpty() && palabras <= 0 && albumes.isEmpty()
     val leidoMs: Long get() = toques.sumOf { it.leidoMs }
     val jugadoMs: Long get() = toques.sumOf { it.jugadoMs }
     val terminados: List<Toque> get() = toques.filter { it.terminado }
@@ -108,7 +117,9 @@ class FuentesDiario(
     /** Solo lo escrito sobre estas categorías (null: también lo que no habla de ninguna ficha). */
     val soloDe: Set<Int>? = null,
     /** Las palabras escritas cada día (Cobalto). */
-    val palabras: Map<Long, Int> = emptyMap()
+    val palabras: Map<Long, Int> = emptyMap(),
+    /** Álbumes/recuerdos de Altair por día. */
+    val albumes: Map<Long, List<AlbumDia>> = emptyMap()
 )
 
 /** Los días con algo, del más nuevo al más viejo. */
@@ -118,7 +129,7 @@ fun diasDelDiario(f0: FuentesDiario, zona: ZoneId = ZoneId.systemDefault()): Lis
         f0.fichas.map { (k, gs, ps) -> if (k.isGame) Triple(k, gs.filterNot { Negra.vetado(it.name) }, ps.filterNot { Negra.vetado(it.name) }) else Triple(k, gs, ps) },
         f0.notas, f0.leido,
         f0.jugado.mapValues { (_, m) -> m.filterKeys { !Negra.vetado(it.nombre) } },
-        f0.citas, f0.capturas.filterNot { Negra.vetado(it.game) }, f0.soloDe, f0.palabras
+        f0.citas, f0.capturas.filterNot { Negra.vetado(it.game) }, f0.soloDe, f0.palabras, f0.albumes
     )
     val porDia = HashMap<Long, LinkedHashMap<String, Toque>>()
     // Cada ficha, por categoría e id (la de «en curso» si la hay: es la que tiene apuntes)
@@ -184,12 +195,13 @@ fun diasDelDiario(f0: FuentesDiario, zona: ZoneId = ZoneId.systemDefault()): Lis
         n.sobre.any { r -> r.substringBefore(':').toIntOrNull() in s }
     }.groupBy { it.dia }
     val conPalabras = if (f.soloDe == null) f.palabras.filterValues { it > 0 } else emptyMap()
-    val dias = (porDia.keys + notas.keys + conPalabras.keys).distinct().sortedDescending()
+    val albumesPorDia = if (f.soloDe == null) f.albumes.filterValues { it.isNotEmpty() } else emptyMap()
+    val dias = (porDia.keys + notas.keys + conPalabras.keys + albumesPorDia.keys).distinct().sortedDescending()
     return dias.map { d ->
         val ts = porDia[d]?.values.orEmpty().sortedWith(
             compareByDescending<Toque> { it.terminado }.thenByDescending { it.jugadoMs + it.leidoMs }.thenByDescending { it.t }
         )
-        Dia(d, notas[d].orEmpty().sortedBy { it.id }, ts, conPalabras[d] ?: 0)
+        Dia(d, notas[d].orEmpty().sortedBy { it.id }, ts, conPalabras[d] ?: 0, albumesPorDia[d].orEmpty())
     }.filter { !it.vacio }
 }
 

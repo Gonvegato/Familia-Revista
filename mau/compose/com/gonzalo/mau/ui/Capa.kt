@@ -65,6 +65,7 @@ import com.gonzalo.mau.Cerebro
 import com.gonzalo.mau.DURA_DORMIRSE
 import com.gonzalo.mau.FUNDIDO_DORMIR
 import com.gonzalo.mau.Frases
+import com.gonzalo.mau.Lugar
 import com.gonzalo.mau.Pose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -164,7 +165,15 @@ fun MauCapa(
             c.di(c.elige(Frases.volver), Mau.ahora(), espontaneo = false)
         }
     }
-    fun acariciar() { menu = false; c.acaricia(Mau.ahora()); casa.ronronea() }
+    fun acariciar() {
+        menu = false
+        val ahora = Mau.ahora()
+        c.acaricia(ahora)
+        casa.ronronea()
+        if (c.habla && !c.callado(ahora) && !c.escondido && lugar != Lugar.VIENDO) {
+            c.di(c.elige(Frases.acariciar + Frases.deApp(casa.app)), ahora, espontaneo = false)
+        }
+    }
 
     atras(menu || ajustes) { if (ajustes) ajustes = false else menu = false }
 
@@ -302,6 +311,11 @@ private fun opcionesMenu(c: Cerebro, esconder: () -> Unit, acariciar: () -> Unit
     val acciones = buildList<Pair<String, () -> Unit>> {
         add("Escóndete · solo orejas" to esconder)
         add("Acariciar" to acariciar)
+        add("¿Qué me cuentas?" to {
+            cierra()
+            val pool = Frases.deApp(casa.app) + Frases.saludo(java.time.LocalTime.now().hour)
+            c.di(c.elige(pool), Mau.ahora(), espontaneo = false)
+        })
         if (c.callado(ahora)) add("Que vuelva a hablar" to { cierra(); c.habla(Mau.ahora()); c.di(Frases.hablarOtraVez, Mau.ahora(), espontaneo = false) })
         else add("Silencio 1 hora" to { cierra(); c.calla(Mau.ahora()); c.di(Frases.callar, Mau.ahora(), espontaneo = false) })
         if (c.sprintHasta != null) add("Parar el sprint" to { cierra(); c.cortaSprint() })
@@ -394,7 +408,7 @@ private fun Modifier.matchParentSizeSombra(): Modifier = this
 @Composable
 private fun MenuArco(o: Opciones, centro: Offset, W: Dp, H: Dp, cierra: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.padding(start = 24.dp, end = 24.dp, top = (H * .12f).coerceAtLeast(24.dp)).widthIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(start = 24.dp, end = 24.dp, top = (H * .10f).coerceAtLeast(20.dp)).widthIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             BasicText("¿A dónde vamos?", style = TextStyle(color = CREMA, fontSize = 32.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold))
             BasicText("Toca una app: Mau se va contigo.", style = TextStyle(color = Color(0xFFE9E0C4), fontSize = 14.sp, lineHeight = 19.sp))
             Spacer(Modifier.height(6.dp))
@@ -406,13 +420,13 @@ private fun MenuArco(o: Opciones, centro: Offset, W: Dp, H: Dp, cierra: () -> Un
                 ) { BasicText(t.uppercase(), style = TextStyle(color = if (i == 0) TINTA else CREMA, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)) }
             }
         }
-        // Las apps, en un cuarto de círculo por encima de Mau (hacia el lado donde hay sitio)
+        // Las apps en arco por encima de Mau (abierto a 104° para acomodar las 7 hermanas sin pisarse)
         val haciaIzq = centro.x > W.value / 2
-        // (con 6 apps en 90°, a 250 dp quedan a ~78 dp unas de otras: no se pisan con su letrero)
-        val r = minOf(250f, W.value * .68f, centro.y - 70f).coerceAtLeast(150f)
-        val n = o.apps.size
+        val r = minOf(268f, W.value * .72f, centro.y - 68f).coerceAtLeast(155f)
+        val n = o.apps.size.coerceAtLeast(2)
         o.apps.forEachIndexed { i, (a, ir) ->
-            val ang = Math.toRadians((if (haciaIzq) 270.0 - i * 90.0 / (n - 1) else 270.0 + i * 90.0 / (n - 1)))
+            val paso = 104.0 / (n - 1)
+            val ang = Math.toRadians((if (haciaIzq) 276.0 - i * paso else 264.0 + i * paso))
             val cx = (centro.x + r * cos(ang)).toFloat().coerceIn(32f, W.value - 32f)
             val cy = (centro.y + r * sin(ang)).toFloat().coerceIn(32f, H.value - 32f)
             Ficha(a, a.app == Mau.casa.app, Mau.casa.instalada(a.app), Modifier.offset { IntOffset(((cx - 29) * density).roundToInt(), ((cy - 29) * density).roundToInt()) }, ir)

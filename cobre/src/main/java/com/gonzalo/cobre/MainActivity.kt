@@ -9,7 +9,9 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.gonzalo.familia.MauMovil
+import com.gonzalo.mau.Frases
 import com.gonzalo.mau.Lugar
+import com.gonzalo.mau.ui.Mau
 
 class MainActivity : ComponentActivity() {
     /** Lo que pide un widget (una página de la app). */
@@ -37,7 +39,14 @@ class MainActivity : ComponentActivity() {
         // Mau, el gato de la suite, en casa (Nut no tiene barra abajo: nada que dejarle libre). En la tele (Android TV, con mando) no sale:
         // no se le puede tocar, y su capa, que va encima de todo, es una vista que coge el foco: la cruceta se perdería en ella (lo mismo que
         // MauFuera() en todas las pantallas, pero sin la capa)
-        if (!esTele(this)) MauMovil.pon(this, "cobre", Lugar.CASA)
+        if (!esTele(this)) {
+            MauMovil.pon(this, "cobre", Lugar.CASA)
+            if (savedInstanceState == null && Mau.iniciado && Mau.cerebro.primeraVezHoy("cobre_hola", Mau.ahora())) {
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    if (!isFinishing && !isDestroyed && Mau.iniciado) Mau.di(Mau.cerebro.elige(Frases.teleDirecto))
+                }, 3_200)
+            }
+        }
         // Como una tele: si lo eliges, al abrir Cobre se pone el último canal que viste
         if (savedInstanceState == null && AjustesDirecto.alAbrir(this)) kotlin.concurrent.thread { runCatching { ponUltimo(this) } }
     }

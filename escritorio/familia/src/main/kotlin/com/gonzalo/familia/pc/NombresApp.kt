@@ -7,7 +7,7 @@ package com.gonzalo.familia.pc
  */
 object NombresApp {
     private val nuevos = mapOf(
-        "hiedra" to "Orion", "marfil" to "Lyra", "cobalto" to "Nova", "azabache" to "Polaris", "mostaza" to "Sirius", "cobre" to "Pulsar",
+        "hiedra" to "Orion", "marfil" to "Lyra", "cobalto" to "Nova", "azabache" to "Polaris", "mostaza" to "Sirius", "cobre" to "Pulsar", "cian" to "Altair",
     )
     private val anteriores = mapOf(
         "hiedra" to listOf("Bastet", "Hiedra"),

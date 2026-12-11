@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="180dp"
+    android:height="180dp"
+    android:viewportWidth="180"
+    android:viewportHeight="180">
+    <path
+        android:fillColor="#F4EBD6"
+        android:pathData="M14,0 L166,0 A14,14 0 0,1 180,14 L180,166 A14,14 0 0,1 166,180 L14,180 A14,14 0 0,1 0,166 L0,14 A14,14 0 0,1 14,0 Z" />
+    <!-- Cabecera -->
+    <path android:fillColor="#2D7A62" android:pathData="M14,12 L68,12 L68,18 L14,18 Z" />
+    <path android:fillColor="#D0DDD4" android:pathData="M14,25 L166,25 L166,26.5 L14,26.5 Z" />
+    <!-- Portada en paspartú -->
+    <path android:fillColor="#1E6B75" android:pathData="M24,33 L156,33 A6,6 0 0,1 162,39 L162,126 A6,6 0 0,1 156,132 L24,132 A6,6 0 0,1 18,126 L18,39 A6,6 0 0,1 24,33 Z" />
+    <path android:fillColor="#16231D" android:pathData="M18,94 L66,68 L112,98 L162,78 L162,132 L18,132 Z" />
+    <path android:fillColor="#E9C265" android:pathData="M132,56 m-9,0 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0" />
+    <!-- Título + meta -->
+    <path android:fillColor="#16231D" android:pathData="M16,142 L134,142 L134,152 L16,152 Z" />
+    <path android:fillColor="#5D7066" android:pathData="M16,158 L98,158 L98,164 L16,164 Z" />
+</vector>

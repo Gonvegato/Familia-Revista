@@ -150,7 +150,7 @@ fun PantDrive(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .background(Charcoal)
+                    .background(BarraOscuraFondo)
                     .statusBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -158,7 +158,7 @@ fun PantDrive(
             ) {
                 EnlaceRevista(
                     texto = "← Volver",
-                    color = Paper.copy(alpha = 0.8f),
+                    color = BarraOscuraTinta.copy(alpha = 0.85f),
                     onClick = onVolver,
                 )
                 NombreConPunto(
@@ -169,12 +169,12 @@ fun PantDrive(
                         else -> "Google Drive"
                     },
                     tam = 20.sp,
-                    color = Paper,
+                    color = BarraOscuraTinta,
                 )
                 if (conectado) {
                     EnlaceRevista(
                         texto = "+ Carpeta",
-                        color = AcentoCabecera,
+                        color = BarraOscuraAcento,
                         onClick = { mostrarCrearCarpeta = true },
                     )
                 } else {
@@ -329,7 +329,7 @@ fun PantDrive(
             }
 
             if (error.isNotBlank()) {
-                Text(error, fontFamily = Body, fontSize = 13.sp, color = Color(0xFFB43B2A), modifier = Modifier.padding(16.dp))
+                Text(error, fontFamily = Body, fontSize = 13.sp, color = Peligro, modifier = Modifier.padding(16.dp))
             } else if (cargando && archivos.isEmpty()) {
                 Text("Cargando carpeta de Google Drive…", fontFamily = Body, fontSize = 13.sp, color = Muted, modifier = Modifier.padding(16.dp))
             } else {
@@ -568,7 +568,7 @@ fun PantDrive(
                             flecha = "→",
                             modifier = Modifier.fillMaxWidth(),
                             fondo = AcentoBloque,
-                            letra = SobreAcento,
+                            letra = SobreBloque,
                         ) {
                             val f = foto
                             fotoPreview = null

@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 RAIZ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SVG = os.path.join(RAIZ, 'docs', 'mau', 'svg')
 SALIDA = os.path.join(RAIZ, 'mau', 'src', 'main', 'kotlin', 'com', 'gonzalo', 'mau', 'Dibujos.kt')
-POSES = ['sentado', 'leyendo', 'escribiendo', 'viendo', 'celebrando', 'tapandose', 'durmiendo', 'jugando', 'ronroneando', 'bostezando', 'escondido']
+POSES = ['sentado', 'leyendo', 'escribiendo', 'viendo', 'celebrando', 'tapandose', 'durmiendo', 'jugando', 'ronroneando', 'bostezando', 'fotografiando', 'escondido']
 PUNTAS = {'butt': 0, 'round': 1, 'square': 2}
 UNIONES = {'miter': 0, 'round': 1, 'bevel': 2}
 

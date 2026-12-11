@@ -34,6 +34,7 @@ object Ammit {
         DeLaFamilia("com.gonzalo.cobalto", "Nova", 0xFF5A7896),
         DeLaFamilia("com.gonzalo.mostaza", "Sirius", 0xFFB56576),
         DeLaFamilia("com.gonzalo.cobre", "Pulsar", 0xFF5D1414),
+        DeLaFamilia("com.gonzalo.cian", "Altair", 0xFF2D7A62),
     )
     val PAQUETES_FAMILIA = FAMILIA.map { it.paquete }.toSet()
 

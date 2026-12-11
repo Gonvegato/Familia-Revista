@@ -48,6 +48,11 @@ class MainActivity : ComponentActivity() {
         }
         // Mau, con su ovillo (no en el jugador ni en los juegos web: ahí estorbaría)
         MauMovil.pon(this, "hiedra", Lugar.JUGANDO)
+        if (savedInstanceState == null && Mau.iniciado && Mau.cerebro.primeraVezHoy("hiedra_hola", Mau.ahora())) {
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                if (!isFinishing && !isDestroyed && Mau.iniciado) Mau.di(Mau.cerebro.elige(Frases.jugar))
+            }, 3_200)
+        }
     }
 
     /**

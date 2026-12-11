@@ -13,6 +13,7 @@ object Hermanas {
         "Nova" to "com.gonzalo.cobalto",
         "Sirius" to "com.gonzalo.mostaza",
         "Pulsar" to "com.gonzalo.cobre",
+        "Eclipse" to "com.gonzalo.ammit",
     )
 
     fun lanzador(c: Context, paquete: String): Intent? =
@@ -23,6 +24,13 @@ object Hermanas {
     fun abre(c: Context, paquete: String): Boolean {
         val i = lanzador(c, paquete) ?: return false
         c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return true
+    }
+
+    fun abrirDiarioPolaris(c: Context): Boolean {
+        val i = lanzador(c, "com.gonzalo.gamerate") ?: return false
+        i.putExtra("go", "diario:todo")
+        c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
         return true
     }
 }

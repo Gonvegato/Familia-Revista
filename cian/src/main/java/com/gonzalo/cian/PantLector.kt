@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import com.gonzalo.familia.LaFamilia
+import com.gonzalo.familia.MauFuera
 import com.gonzalo.familia.Vibra
 import com.gonzalo.familia.pasoDePagina
 import kotlinx.coroutines.launch
@@ -45,14 +46,21 @@ import kotlinx.coroutines.launch
 fun PantLector(
     albumId: String,
     onVolver: () -> Unit,
+    dePareja: Boolean = false,
 ) {
+    MauFuera()
     val ctx = LocalContext.current
     val vista = LocalView.current
     val scope = rememberCoroutineScope()
     val cambios = LaFamilia.cambios
+    val parejaVer = ParejaAltair.version
 
-    val album = remember(albumId, cambios) { RepositorioAltair.album(albumId) }
-    val paginas = remember(albumId, cambios) { RepositorioAltair.paginasDe(albumId) }
+    val album = remember(albumId, dePareja, cambios, parejaVer) {
+        if (dePareja) ParejaAltair.albumPareja(albumId) else RepositorioAltair.album(albumId)
+    }
+    val paginas = remember(albumId, dePareja, cambios, parejaVer) {
+        if (dePareja) ParejaAltair.paginasParejaDe(albumId) else RepositorioAltair.paginasDe(albumId)
+    }
 
     var tokenDrive by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { tokenDrive = DriveAltair.tokenValido(ctx) }
@@ -234,6 +242,7 @@ fun PantLector(
                                     totalPaginas = paginas.size,
                                 )
                                 ExportadorPdf.compartirPaginaImagen(ctx, file, album.titulo)
+                                MauAltair.laminaLista()
                             }
                             exportandoLamina = false
                         }

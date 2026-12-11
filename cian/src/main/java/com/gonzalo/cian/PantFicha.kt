@@ -5,6 +5,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -23,22 +25,34 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
+import com.gonzalo.familia.Avisos
 import com.gonzalo.familia.LaFamilia
+import com.gonzalo.familia.MauFuera
+import com.gonzalo.familia.MauLugar
+import com.gonzalo.familia.Vibra
+import com.gonzalo.mau.Lugar
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
  * Ficha editorial «doble página» de un álbum — calco de `marfil/PantFicha.kt`:
  *  - Barra fija superior oscura (`Volver · Álbum · Editar · PDF`).
  *  - Apertura protagonista con portada en `MarcoPaspartu` tocable para cambiar o encuadrar (`EditorEncuadreFoto`).
- *  - Rejilla 01 «Las páginas» con `MiniaturaPagina` y menú `⋯` para editar, reordenar, duplicar o borrar.
- *  - Bloque 02 «Datos y carpeta» con `MagFact`, enlaces a Drive / PDF y edición editorial con `CampoRevista`.
+ *  - Rejilla 01 «Las páginas» con `MiniaturaPagina`, arrastrar para reordenar y menú `⋯`.
+ *  - Bloque 02 «Datos y carpeta» con modo sin conexión HD, enlace a Polaris, archivo y PDF.
  */
 @Composable
 fun PantFicha(
@@ -50,6 +64,7 @@ fun PantFicha(
     onHojearAlbum: (String) -> Unit = {},
 ) {
     val ctx = LocalContext.current
+    val vista = LocalView.current
     val scope = rememberCoroutineScope()
     val cambios = LaFamilia.cambios
     val album = remember(albumId, cambios) { RepositorioAltair.album(albumId) }
@@ -65,6 +80,12 @@ fun PantFicha(
     var confirmarBorrar by remember { mutableStateOf(false) }
     var mostrarBorradorMagico by remember { mutableStateOf(false) }
     var callbackCarpetaBorrador by remember { mutableStateOf<((String, String) -> Unit)?>(null) }
+
+    var modoOrdenar by remember { mutableStateOf(false) }
+    var dragId by remember { mutableStateOf<String?>(null) }
+    var dragOffsetX by remember { mutableFloatStateOf(0f) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var cellSize by remember { mutableStateOf(IntSize.Zero) }
 
     val pickerPortadaMovil = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val a = album ?: return@rememberLauncherForActivityResult
@@ -82,6 +103,7 @@ fun PantFicha(
     }
 
     if (album == null) {
+        MauFuera()
         Box(Modifier.fillMaxSize().background(Paper), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Álbum no encontrado", fontFamily = Grotesca, fontWeight = FontWeight.Bold, color = Charcoal)
@@ -89,6 +111,20 @@ fun PantFicha(
             }
         }
         return
+    }
+
+    if (
+        mostrarMenuPortada ||
+        mostrarEncuadrarPortada ||
+        mostrarDrivePortada ||
+        mostrarEditarDatos ||
+        confirmarBorrar ||
+        mostrarBorradorMagico ||
+        callbackCarpetaBorrador != null
+    ) {
+        MauFuera()
+    } else {
+        MauLugar(Lugar.FOTOS)
     }
 
     val totalFotos = paginas.sumOf { it.fotos.size }
@@ -108,17 +144,17 @@ fun PantFicha(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .background(Charcoal)
+                    .background(BarraOscuraFondo)
                     .statusBarsPadding()
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                EnlaceRevista("← Volver", color = Paper.copy(alpha = 0.85f), onClick = onVolver)
-                NombreConPunto("Álbum", 20.sp, Paper)
+                EnlaceRevista("← Volver", color = BarraOscuraTinta.copy(alpha = 0.88f), onClick = onVolver)
+                NombreConPunto("Álbum", 20.sp, BarraOscuraTinta)
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    EnlaceRevista("Editar", color = Paper.copy(alpha = 0.82f)) { mostrarEditarDatos = true }
-                    EnlaceRevista("PDF →", color = AcentoCabecera) { onExportarPdf(album.id) }
+                    EnlaceRevista("Editar", color = BarraOscuraTinta.copy(alpha = 0.88f)) { mostrarEditarDatos = true }
+                    EnlaceRevista("PDF →", color = BarraOscuraAcento) { onExportarPdf(album.id) }
                 }
             }
 
@@ -134,7 +170,7 @@ fun PantFicha(
                         Box(
                             Modifier
                                 .fillMaxWidth()
-                                .background(Charcoal)
+                                .background(BarraOscuraFondo)
                                 .clickable { mostrarMenuPortada = true }
                         ) {
                             if (tienePortada) {
@@ -146,7 +182,7 @@ fun PantFicha(
                             }
                             Box(
                                 Modifier.matchParentSize().background(
-                                    Brush.verticalGradient(listOf(Charcoal.copy(alpha = 0.55f), Charcoal.copy(alpha = 0.94f)))
+                                    Brush.verticalGradient(listOf(BarraOscuraFondo.copy(alpha = 0.55f), BarraOscuraFondo.copy(alpha = 0.94f)))
                                 )
                             )
                             Column(
@@ -189,7 +225,7 @@ fun PantFicha(
                                             text = album.titulo,
                                             fontSize = 32.sp,
                                             lineHeight = 34.sp,
-                                            color = Paper,
+                                            color = BarraOscuraTinta,
                                             fontWeight = FontWeight.ExtraBold,
                                             minSize = 20f,
                                             family = Display,
@@ -202,12 +238,12 @@ fun PantFicha(
                                             Text(
                                                 meta,
                                                 fontFamily = Body, fontSize = 13.sp, lineHeight = 18.sp,
-                                                color = Paper.copy(alpha = 0.78f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                                color = BarraOscuraTinta.copy(alpha = 0.80f), maxLines = 2, overflow = TextOverflow.Ellipsis,
                                             )
                                         }
                                         Text(
                                             if (tienePortada) "Toca la portada para encuadrar o cambiar" else "+ Toca para elegir portada",
-                                            fontFamily = Body, fontSize = 11.sp, color = AcentoCabecera,
+                                            fontFamily = Body, fontSize = 11.sp, color = BarraOscuraAcento,
                                         )
                                     }
                                 }
@@ -252,7 +288,7 @@ fun PantFicha(
 
                 // 01 · Las páginas
                 item(span = { GridItemSpan(2) }) {
-                    Box(Modifier.padding(horizontal = 20.dp)) {
+                    Column(Modifier.padding(horizontal = 20.dp)) {
                         SeccionNumerada(
                             n = 1,
                             texto = "Las páginas",
@@ -262,6 +298,34 @@ fun PantFicha(
                             },
                             arriba = 14.dp,
                         )
+                        if (paginas.size > 1) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    if (modoOrdenar) "Arrastra una página o usa ← → para reordenar"
+                                    else "Mantén pulsada o toca ⇅ para ordenar",
+                                    fontFamily = Body, fontSize = 11.sp, color = Muted,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    if (modoOrdenar) "✓ LISTO" else "⇅ ORDENAR",
+                                    fontFamily = Body, fontWeight = FontWeight.Black, fontSize = 11.sp,
+                                    letterSpacing = 0.8.sp, color = Acento,
+                                    modifier = Modifier
+                                        .background(if (modoOrdenar) AcentoBloque.copy(alpha = 0.14f) else Color.Transparent)
+                                        .clickable {
+                                            modoOrdenar = !modoOrdenar
+                                            dragId = null
+                                            dragOffsetX = 0f
+                                            dragOffsetY = 0f
+                                        }
+                                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -269,13 +333,81 @@ fun PantFicha(
                     val padStart = if (idx % 2 == 0) 20.dp else 6.dp
                     val padEnd = if (idx % 2 == 1) 20.dp else 6.dp
                     var menuAbierto by remember { mutableStateOf(false) }
+                    val arrastrando = dragId == pag.id
+                    val paginasAct by rememberUpdatedState(paginas)
 
                     Column(
                         Modifier
+                            .zIndex(if (arrastrando) 10f else 0f)
                             .padding(start = padStart, end = padEnd)
-                            .background(Crudo)
-                            .border(1.dp, Line)
-                            .clickable { onEditarPagina(album.id, pag.id) }
+                            .onSizeChanged { if (it.width > 0 && it.height > 0) cellSize = it }
+                            .graphicsLayer {
+                                if (arrastrando) {
+                                    translationX = dragOffsetX
+                                    translationY = dragOffsetY
+                                    scaleX = 1.03f
+                                    scaleY = 1.03f
+                                }
+                            }
+                            .pointerInput(pag.id, modoOrdenar, album.id) {
+                                fun procesaDrag(dx: Float, dy: Float) {
+                                    dragOffsetX += dx
+                                    dragOffsetY += dy
+                                    val cw = cellSize.width.toFloat().coerceAtLeast(120f)
+                                    val ch = cellSize.height.toFloat().coerceAtLeast(160f)
+                                    val listaAct = paginasAct
+                                    val curIdx = listaAct.indexOfFirst { it.id == pag.id }
+                                    if (curIdx >= 0 && listaAct.size > 1) {
+                                        val curCol = curIdx % 2
+                                        val curRow = curIdx / 2
+                                        val colShift = (dragOffsetX / cw).roundToInt()
+                                        val rowShift = (dragOffsetY / ch).roundToInt()
+                                        val targetCol = (curCol + colShift).coerceIn(0, 1)
+                                        val targetRow = (curRow + rowShift).coerceIn(0, (listaAct.size - 1) / 2)
+                                        val targetIdx = (targetRow * 2 + targetCol).coerceIn(0, listaAct.lastIndex)
+                                        if (targetIdx != curIdx) {
+                                            dragOffsetX -= (targetIdx % 2 - curCol) * cw
+                                            dragOffsetY -= (targetIdx / 2 - curRow) * ch
+                                            RepositorioAltair.muevePaginaA(album.id, curIdx, targetIdx)
+                                            Vibra.tic(vista)
+                                        }
+                                    }
+                                }
+                                if (modoOrdenar) {
+                                    detectDragGestures(
+                                        onDragStart = {
+                                            dragId = pag.id
+                                            dragOffsetX = 0f
+                                            dragOffsetY = 0f
+                                            Vibra.clic(vista)
+                                        },
+                                        onDrag = { change, dragAmount ->
+                                            change.consume()
+                                            procesaDrag(dragAmount.x, dragAmount.y)
+                                        },
+                                        onDragEnd = { dragId = null; dragOffsetX = 0f; dragOffsetY = 0f },
+                                        onDragCancel = { dragId = null; dragOffsetX = 0f; dragOffsetY = 0f },
+                                    )
+                                } else {
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = {
+                                            dragId = pag.id
+                                            dragOffsetX = 0f
+                                            dragOffsetY = 0f
+                                            Vibra.tic(vista)
+                                        },
+                                        onDrag = { change, dragAmount ->
+                                            change.consume()
+                                            procesaDrag(dragAmount.x, dragAmount.y)
+                                        },
+                                        onDragEnd = { dragId = null; dragOffsetX = 0f; dragOffsetY = 0f },
+                                        onDragCancel = { dragId = null; dragOffsetX = 0f; dragOffsetY = 0f },
+                                    )
+                                }
+                            }
+                            .background(if (arrastrando || modoOrdenar) Sand else Crudo)
+                            .border(if (arrastrando || modoOrdenar) 1.5.dp else 1.dp, if (arrastrando) Acento else Line)
+                            .clickable(enabled = !modoOrdenar) { onEditarPagina(album.id, pag.id) }
                             .padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -304,51 +436,74 @@ fun PantFicha(
                                     color = Charcoal, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            Box {
-                                Text(
-                                    "⋯",
-                                    fontFamily = Body, fontWeight = FontWeight.Black, fontSize = 18.sp,
-                                    color = Charcoal,
-                                    modifier = Modifier
-                                        .clickable { menuAbierto = true }
-                                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                                )
-                                DropdownMenu(
-                                    expanded = menuAbierto,
-                                    onDismissRequest = { menuAbierto = false },
-                                    modifier = Modifier.background(Paper),
-                                ) {
-                                    DropdownMenuItem(
-                                        text = { Text("Abrir en el editor", fontFamily = Body, color = Charcoal) },
-                                        onClick = { menuAbierto = false; onEditarPagina(album.id, pag.id) },
-                                    )
+                            if (modoOrdenar) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     if (idx > 0) {
-                                        DropdownMenuItem(
-                                            text = { Text("Mover antes", fontFamily = Body, color = Charcoal) },
-                                            onClick = {
-                                                menuAbierto = false
-                                                RepositorioAltair.reordenaPagina(album.id, pag.id, -1)
-                                            },
+                                        Text(
+                                            "←",
+                                            fontFamily = Body, fontWeight = FontWeight.Black, fontSize = 15.sp, color = Acento,
+                                            modifier = Modifier
+                                                .clickable { RepositorioAltair.muevePaginaA(album.id, idx, idx - 1); Vibra.tic(vista) }
+                                                .padding(horizontal = 6.dp, vertical = 4.dp),
                                         )
                                     }
                                     if (idx < paginas.lastIndex) {
-                                        DropdownMenuItem(
-                                            text = { Text("Mover después", fontFamily = Body, color = Charcoal) },
-                                            onClick = {
-                                                menuAbierto = false
-                                                RepositorioAltair.reordenaPagina(album.id, pag.id, +1)
-                                            },
+                                        Text(
+                                            "→",
+                                            fontFamily = Body, fontWeight = FontWeight.Black, fontSize = 15.sp, color = Acento,
+                                            modifier = Modifier
+                                                .clickable { RepositorioAltair.muevePaginaA(album.id, idx, idx + 1); Vibra.tic(vista) }
+                                                .padding(horizontal = 6.dp, vertical = 4.dp),
                                         )
                                     }
-                                    DropdownMenuItem(
-                                        text = { Text("Duplicar página", fontFamily = Body, color = Charcoal) },
-                                        onClick = { menuAbierto = false; RepositorioAltair.duplicaPagina(pag) },
+                                }
+                            } else {
+                                Box {
+                                    Text(
+                                        "⋯",
+                                        fontFamily = Body, fontWeight = FontWeight.Black, fontSize = 18.sp,
+                                        color = Charcoal,
+                                        modifier = Modifier
+                                            .clickable { menuAbierto = true }
+                                            .padding(horizontal = 8.dp, vertical = 4.dp),
                                     )
-                                    if (paginas.size > 1) {
+                                    DropdownMenu(
+                                        expanded = menuAbierto,
+                                        onDismissRequest = { menuAbierto = false },
+                                        modifier = Modifier.background(Paper),
+                                    ) {
                                         DropdownMenuItem(
-                                            text = { Text("Borrar página", fontFamily = Body, color = Color(0xFFB43B2A)) },
-                                            onClick = { menuAbierto = false; RepositorioAltair.borraPagina(pag.id) },
+                                            text = { Text("Abrir en el editor", fontFamily = Body, color = Charcoal) },
+                                            onClick = { menuAbierto = false; onEditarPagina(album.id, pag.id) },
                                         )
+                                        if (idx > 0) {
+                                            DropdownMenuItem(
+                                                text = { Text("Mover antes", fontFamily = Body, color = Charcoal) },
+                                                onClick = {
+                                                    menuAbierto = false
+                                                    RepositorioAltair.reordenaPagina(album.id, pag.id, -1)
+                                                },
+                                            )
+                                        }
+                                        if (idx < paginas.lastIndex) {
+                                            DropdownMenuItem(
+                                                text = { Text("Mover después", fontFamily = Body, color = Charcoal) },
+                                                onClick = {
+                                                    menuAbierto = false
+                                                    RepositorioAltair.reordenaPagina(album.id, pag.id, +1)
+                                                },
+                                            )
+                                        }
+                                        DropdownMenuItem(
+                                            text = { Text("Duplicar página", fontFamily = Body, color = Charcoal) },
+                                            onClick = { menuAbierto = false; RepositorioAltair.duplicaPagina(pag) },
+                                        )
+                                        if (paginas.size > 1) {
+                                            DropdownMenuItem(
+                                                text = { Text("Borrar página", fontFamily = Body, color = Peligro) },
+                                                onClick = { menuAbierto = false; RepositorioAltair.borraPagina(pag.id) },
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -358,6 +513,11 @@ fun PantFicha(
 
                 // 02 · Datos y carpeta
                 item(span = { GridItemSpan(2) }) {
+                    val offVer = OfflineAltair.version
+                    val esOffline = remember(album.id, offVer) { OfflineAltair.esOffline(ctx, album.id) }
+                    val bajandoOffline = OfflineAltair.descargandoAlbumId == album.id
+                    val polarisInstalada = remember { Hermanas.instalada(ctx, "com.gonzalo.gamerate") }
+
                     Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SeccionNumerada(
                             n = 2,
@@ -388,6 +548,24 @@ fun PantFicha(
                             Widgets.refrescarTodos(ctx)
                         }
                         Filete(1.dp, Line)
+                        Fila(
+                            titulo = "Disponible sin conexión (HD)",
+                            descripcion = when {
+                                bajandoOffline -> OfflineAltair.progresoTexto.ifBlank { "Descargando…" }
+                                esOffline -> "Copias HD guardadas en este dispositivo para viajes o avión."
+                                else -> "Descarga todas las fotos del álbum para verlo sin red."
+                            },
+                        ) {
+                            Interruptor(esOffline) { activar ->
+                                if (bajandoOffline) return@Interruptor
+                                if (activar) {
+                                    scope.launch { OfflineAltair.descargaAlbumOffline(ctx, album.id) }
+                                } else {
+                                    OfflineAltair.quitaAlbumOffline(ctx, album.id)
+                                }
+                            }
+                        }
+                        Filete(1.dp, Line)
                         MagLink(
                             text = "Borrador mágico automático",
                             sub = "ORDENA POR FECHA EXIF Y CREA MAPA DE RUTA GPS",
@@ -399,6 +577,13 @@ fun PantFicha(
                             sub = "LECTURA A PANTALLA COMPLETA Y PLIEGOS DOBLES",
                             onClick = { onHojearAlbum(album.id) },
                         )
+                        if (polarisInstalada) {
+                            MagLink(
+                                text = "Abrir Diario en Polaris",
+                                sub = "VER ESTE ÁLBUM JUNTO A TUS NOTAS Y LECTURAS DEL DÍA",
+                                onClick = { Hermanas.abrirDiarioPolaris(ctx) },
+                            )
+                        }
                         MagLink(
                             text = "Explorar carpeta en Google Drive",
                             sub = if (DriveAltair.disponible(ctx)) "SUBIDA AUTOMÁTICA ACTIVA" else "CONECTA DRIVE EN POLARIS → AJUSTES",
@@ -412,6 +597,18 @@ fun PantFicha(
                         )
 
                         Spacer(Modifier.height(10.dp))
+                        BotonSuave("Archivar álbum", Modifier.fillMaxWidth()) {
+                            val idArch = album.id
+                            RepositorioAltair.archivaAlbum(idArch, archivar = true)
+                            Widgets.refrescarTodos(ctx)
+                            AtajoAltair.pon(ctx)
+                            Avisos.di("Álbum archivado") {
+                                RepositorioAltair.archivaAlbum(idArch, archivar = false)
+                                Widgets.refrescarTodos(ctx)
+                                AtajoAltair.pon(ctx)
+                            }
+                            onVolver()
+                        }
                         BotonSuave("Borrar álbum", Modifier.fillMaxWidth(), peligro = true) {
                             confirmarBorrar = true
                         }
@@ -512,9 +709,11 @@ fun PantFicha(
             confirmButton = {
                 TextButton(onClick = {
                     RepositorioAltair.borraAlbum(album.id)
+                    Widgets.refrescarTodos(ctx)
+                    AtajoAltair.pon(ctx)
                     confirmarBorrar = false
                     onVolver()
-                }) { Text("BORRAR", fontWeight = FontWeight.Black, color = Color(0xFFB43B2A)) }
+                }) { Text("BORRAR", fontWeight = FontWeight.Black, color = Peligro) }
             },
             dismissButton = {
                 TextButton(onClick = { confirmarBorrar = false }) { Text("Cancelar", color = Muted) }

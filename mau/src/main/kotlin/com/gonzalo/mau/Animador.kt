@@ -31,7 +31,7 @@ class Animador(private val semilla: Long = System.nanoTime()) {
 
         // Ojos
         when (p) {
-            Pose.SENTADO, Pose.LEYENDO, Pose.ESCRIBIENDO, Pose.CELEBRANDO, Pose.JUGANDO -> {
+            Pose.SENTADO, Pose.LEYENDO, Pose.ESCRIBIENDO, Pose.CELEBRANDO, Pose.JUGANDO, Pose.FOTOGRAFIANDO -> {
                 val ag = agenda("parpadeo", 1500L..4000L, 3000L..6000L) { if (it.nextInt(5) == 0) 1 else 0 }
                 val e = ag.en(t, 380)
                 val cerrado = e != null && (e.local < 130 || (e.dato == 1 && e.local in 250 until 380))
@@ -80,6 +80,14 @@ class Animador(private val semilla: Long = System.nanoTime()) {
             Pose.CELEBRANDO -> de("cabeza").apply { px = piv.cabeza.x; py = piv.cabeza.y; giro = maullidoCabeza(t) }
             Pose.RONRONEANDO -> de("cabeza").apply { px = piv.cabeza.x; py = piv.cabeza.y; giro = 3f * respira(t, 1200) }
             Pose.ESCONDIDO -> if (t < 380) de("cabeza").apply { dy = 80f * (1f - Curva.ASOMARSE(t / 380f)) }
+            Pose.FOTOGRAFIANDO -> {
+                val e = agenda("encuadre", 1200L..2500L, 3200L..5400L).en(t, 1100)
+                if (e != null) {
+                    val f = tramos(e.local / 1100f, listOf(0f to 0f, .4f to 1f, .7f to 1f, 1f to 0f))
+                    de("cabeza").apply { px = piv.cabeza.x; py = piv.cabeza.y; giro = 4.5f * f }
+                    de("camara").apply { px = 100f; py = 176f; giro = -3.5f * f; dy = -2f * f }
+                }
+            }
             else -> {}
         }
 

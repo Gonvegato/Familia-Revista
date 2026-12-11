@@ -142,7 +142,7 @@ fun ProfileScreen(
         Box(Modifier.padding(top = 22.dp).fillMaxWidth().height(2.dp).background(Charcoal))
         val ver = remember { try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName } catch (e: Exception) { null } ?: "" }
         Text("POLARIS $ver", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.fillMaxWidth().padding(top = 14.dp))
-        Text("Polaris es hermana de Orion, Lyra, Nova, Sirius y Pulsar: lo que juegas, lees, escribes y ves allí aparece aquí para valorarlo.",
+        Text("Polaris es hermana de Orion, Lyra, Nova, Sirius, Pulsar y Altair: lo que juegas, lees, escribes, ves y fotografías allí se reúne contigo.",
             color = Muted, fontFamily = Display, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp))
         }
     }

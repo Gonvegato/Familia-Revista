@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="vigia_descripcion">Con Eclipse encendido, mira qué app se abre y, si no es de la familia (Polaris, Orion, Lyra, Nova, Sirius y Pulsar), la cierra y te devuelve al inicio. No lee lo que hay en las pantallas.</string>
+    <string name="vigia_descripcion">Con Eclipse encendido, mira qué app se abre y, si no es de la familia (Polaris, Orion, Lyra, Nova, Sirius, Pulsar y Altair), la cierra y te devuelve al inicio. No lee lo que hay en las pantallas.</string>
     <string name="widget_descripcion">Eclipse: un toque lo enciende; encendido, cuánto falta para soltarlo.</string>
 </resources>

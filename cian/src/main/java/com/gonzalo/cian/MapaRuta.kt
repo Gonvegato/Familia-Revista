@@ -316,7 +316,7 @@ fun MapaRutaCompose(
             Modifier
                 .align(Alignment.BottomStart)
                 .padding((8f * factor).coerceAtLeast(3f).dp)
-                .background(Charcoal)
+                .background(BarraOscuraFondo)
                 .padding(horizontal = (7f * factor).coerceAtLeast(3f).dp, vertical = (3f * factor).coerceAtLeast(1.5f).dp)
         ) {
             Text(
@@ -324,7 +324,7 @@ fun MapaRutaCompose(
                 fontFamily = Body, fontWeight = FontWeight.Black,
                 fontSize = (8.5f * factor).coerceAtLeast(4f).sp,
                 letterSpacing = (0.8f * factor).sp,
-                color = Paper,
+                color = BarraOscuraTinta,
             )
         }
     }
@@ -528,7 +528,7 @@ fun DialogoEditarRuta(
                                     lista = copy
                                 }.padding(4.dp))
                             }
-                            Text("✕", fontWeight = FontWeight.Black, color = Color(0xFFB43B2A), modifier = Modifier.clickable {
+                            Text("✕", fontWeight = FontWeight.Black, color = Peligro, modifier = Modifier.clickable {
                                 lista = lista.filterIndexed { i, _ -> i != idx }
                             }.padding(4.dp))
                         }

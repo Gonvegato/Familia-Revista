@@ -51,6 +51,7 @@ object MauMovil {
         "azabache" -> "com.gonzalo.gamerate"
         "mostaza" -> "com.gonzalo.mostaza"
         "cobre" -> "com.gonzalo.cobre"
+        "cian" -> "com.gonzalo.cian"
         else -> null
     }
 

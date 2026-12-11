@@ -6,9 +6,30 @@ import com.gonzalo.familia.nucleo.Json
 import com.gonzalo.familia.nucleo.comoLista
 import com.gonzalo.familia.nucleo.comoMapa
 import com.gonzalo.familia.nucleo.comoTexto
+import java.text.Normalizer
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.Locale
 import java.util.UUID
 
 data class CarpetaCacheDrive(val id: String, val nombre: String, val ruta: String)
+
+data class ResultadoBusquedaAlbum(
+    val album: Album,
+    val paginaId: String? = null,
+    val detalleCoincidencia: String = "",
+)
+
+data class RecuerdoAlbum(
+    val album: Album,
+    val paginaId: String? = null,
+    val foto: CapaFoto? = null,
+    val anio: Int,
+    val aniosAtras: Int,
+    val esExactoHoy: Boolean,
+    val etiqueta: String,
+)
 
 /**
  * Repositorio sincronizado con la cuenta de La Familia (`:nucleo` + `:familia`).
@@ -275,4 +296,213 @@ object RepositorioAltair {
 
     fun totalFotosEnAlbumes(): Int =
         colPaginas.vivos().sumOf { PaginaAlbum.desdeCamposCuenta(it.ref, it.campos).fotos.size }
+
+    fun albumesArchivados(): List<Album> =
+        colAlbumes.vivos()
+            .map { Album.desdeCamposCuenta(it.ref, it.campos) }
+            .filter { it.archivado }
+            .sortedByDescending { it.actualizadoEn }
+
+    fun archivaAlbum(albumId: String, archivar: Boolean = true): Album? {
+        val alb = album(albumId) ?: return null
+        val act = alb.copy(archivado = archivar, actualizadoEn = System.currentTimeMillis())
+        colAlbumes.pon(act.id, act.aCamposCuenta())
+        return act
+    }
+
+    fun reordenarListaPaginas(lista: List<PaginaAlbum>, desdeIdx: Int, hastaIdx: Int): List<PaginaAlbum> {
+        if (desdeIdx !in lista.indices) return lista
+        val destino = hastaIdx.coerceIn(0, lista.lastIndex)
+        if (destino == desdeIdx) return lista
+        val mutable = lista.toMutableList()
+        val item = mutable.removeAt(desdeIdx)
+        mutable.add(destino, item)
+        val ahora = System.currentTimeMillis()
+        return mutable.mapIndexed { i, p ->
+            if (p.orden == i) p else p.copy(orden = i, actualizadaEn = ahora)
+        }
+    }
+
+    fun muevePaginaA(albumId: String, desdeIdx: Int, hastaIdx: Int) {
+        val originales = paginasDe(albumId)
+        val reordenadas = reordenarListaPaginas(originales, desdeIdx, hastaIdx)
+        if (reordenadas == originales) return
+        reordenadas.forEachIndexed { i, p ->
+            if (originales.getOrNull(i) != p) {
+                colPaginas.pon(p.id, p.aCamposCuenta())
+            }
+        }
+        album(albumId)?.let { guardaAlbum(it) }
+    }
+
+    private fun normalizaTextoBusqueda(texto: String): String {
+        if (texto.isBlank()) return ""
+        val sinDiacriticos = Normalizer.normalize(texto, Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "")
+        return sinDiacriticos.lowercase(Locale.ROOT).trim()
+    }
+
+    fun buscarEnLista(
+        consulta: String,
+        albumesLista: List<Album>,
+        paginasPorAlbum: Map<String, List<PaginaAlbum>>,
+    ): List<ResultadoBusquedaAlbum> {
+        val q = normalizaTextoBusqueda(consulta)
+        if (q.isBlank()) return emptyList()
+        val resultados = ArrayList<ResultadoBusquedaAlbum>()
+        for (alb in albumesLista) {
+            if (alb.archivado) continue
+            val camposAlbum = listOf(
+                alb.titulo to "",
+                alb.subtitulo to "Subtítulo: ${alb.subtitulo}",
+                alb.lugar to "Lugar: ${alb.lugar}",
+                alb.fechaTexto to "Fecha: ${alb.fechaTexto}",
+                alb.tipo.nombre to "Tipo: ${alb.tipo.nombre}",
+            )
+            val matchAlb = camposAlbum.firstOrNull { (valor, _) ->
+                normalizaTextoBusqueda(valor).contains(q)
+            }
+            if (matchAlb != null) {
+                val detalle = matchAlb.second.ifBlank {
+                    listOf(alb.lugar, alb.fechaTexto).filter { it.isNotBlank() }.joinToString(" · ")
+                }
+                resultados += ResultadoBusquedaAlbum(alb, paginaId = null, detalleCoincidencia = detalle)
+                continue
+            }
+
+            val pags = paginasPorAlbum[alb.id].orEmpty()
+            var hallado: ResultadoBusquedaAlbum? = null
+            for (p in pags) {
+                val num = "Pág. ${p.orden + 1}"
+                when {
+                    normalizaTextoBusqueda(p.titulo).contains(q) ->
+                        hallado = ResultadoBusquedaAlbum(alb, p.id, "$num · «${p.titulo}»")
+                    normalizaTextoBusqueda(p.pie).contains(q) ->
+                        hallado = ResultadoBusquedaAlbum(alb, p.id, "$num · «${p.pie.take(42)}»")
+                    p.textos.any { normalizaTextoBusqueda(it.texto).contains(q) } -> {
+                        val txt = p.textos.first { normalizaTextoBusqueda(it.texto).contains(q) }.texto
+                        hallado = ResultadoBusquedaAlbum(alb, p.id, "$num · nota «${txt.take(36)}»")
+                    }
+                    p.decoraciones.any { normalizaTextoBusqueda(it.texto).contains(q) } -> {
+                        val dec = p.decoraciones.first { normalizaTextoBusqueda(it.texto).contains(q) }.texto
+                        hallado = ResultadoBusquedaAlbum(alb, p.id, "$num · etiqueta «${dec.take(36)}»")
+                    }
+                    p.paradasRuta.any {
+                        normalizaTextoBusqueda(it.nombre).contains(q) || normalizaTextoBusqueda(it.fecha).contains(q)
+                    } -> {
+                        val st = p.paradasRuta.first {
+                            normalizaTextoBusqueda(it.nombre).contains(q) || normalizaTextoBusqueda(it.fecha).contains(q)
+                        }
+                        hallado = ResultadoBusquedaAlbum(alb, p.id, "$num · ruta ${st.nombre}")
+                    }
+                    p.fotos.any {
+                        normalizaTextoBusqueda(it.nombreArchivo).contains(q) ||
+                            normalizaTextoBusqueda(it.selloFechaTexto).contains(q)
+                    } -> {
+                        val f = p.fotos.first {
+                            normalizaTextoBusqueda(it.nombreArchivo).contains(q) ||
+                                normalizaTextoBusqueda(it.selloFechaTexto).contains(q)
+                        }
+                        val nombre = f.selloFechaTexto.ifBlank { f.nombreArchivo }
+                        hallado = ResultadoBusquedaAlbum(alb, p.id, "$num · foto $nombre")
+                    }
+                }
+                if (hallado != null) break
+            }
+            if (hallado != null) resultados += hallado
+        }
+        return resultados
+    }
+
+    fun buscar(consulta: String): List<ResultadoBusquedaAlbum> {
+        val lista = albumes()
+        val pags = lista.associate { it.id to paginasDe(it.id) }
+        return buscarEnLista(consulta, lista, pags)
+    }
+
+    fun recuerdosEnLista(
+        albumesLista: List<Album>,
+        paginasPorAlbum: Map<String, List<PaginaAlbum>>,
+        hoy: LocalDate = LocalDate.now(),
+        zona: ZoneId = ZoneId.systemDefault(),
+    ): List<RecuerdoAlbum> {
+        val exactos = ArrayList<RecuerdoAlbum>()
+        for (alb in albumesLista) {
+            if (alb.archivado) continue
+            val pags = paginasPorAlbum[alb.id].orEmpty()
+            var mejorRecuerdo: RecuerdoAlbum? = null
+
+            for (p in pags) {
+                for (f in p.fotos) {
+                    if (f.fechaExifMs <= 0L) continue
+                    val fecha = Instant.ofEpochMilli(f.fechaExifMs).atZone(zona).toLocalDate()
+                    if (fecha.year < hoy.year && fecha.month == hoy.month && fecha.dayOfMonth == hoy.dayOfMonth) {
+                        val atras = hoy.year - fecha.year
+                        val etiq = if (atras == 1) "TAL DÍA COMO HOY · HACE 1 AÑO" else "TAL DÍA COMO HOY · HACE $atras AÑOS"
+                        mejorRecuerdo = RecuerdoAlbum(
+                            album = alb,
+                            paginaId = p.id,
+                            foto = f,
+                            anio = fecha.year,
+                            aniosAtras = atras,
+                            esExactoHoy = true,
+                            etiqueta = etiq,
+                        )
+                        break
+                    }
+                }
+                if (mejorRecuerdo != null) break
+            }
+
+            if (mejorRecuerdo == null) {
+                val fBandeja = alb.fotosBandeja.firstOrNull { f ->
+                    if (f.fechaExifMs <= 0L) false
+                    else {
+                        val fecha = Instant.ofEpochMilli(f.fechaExifMs).atZone(zona).toLocalDate()
+                        fecha.year < hoy.year && fecha.month == hoy.month && fecha.dayOfMonth == hoy.dayOfMonth
+                    }
+                }
+                if (fBandeja != null) {
+                    val fecha = Instant.ofEpochMilli(fBandeja.fechaExifMs).atZone(zona).toLocalDate()
+                    val atras = hoy.year - fecha.year
+                    val etiq = if (atras == 1) "TAL DÍA COMO HOY · HACE 1 AÑO" else "TAL DÍA COMO HOY · HACE $atras AÑOS"
+                    mejorRecuerdo = RecuerdoAlbum(
+                        album = alb,
+                        paginaId = null,
+                        foto = fBandeja,
+                        anio = fecha.year,
+                        aniosAtras = atras,
+                        esExactoHoy = true,
+                        etiqueta = etiq,
+                    )
+                }
+            }
+
+            if (mejorRecuerdo == null && alb.creadoEn > 0L) {
+                val fechaCre = Instant.ofEpochMilli(alb.creadoEn).atZone(zona).toLocalDate()
+                if (fechaCre.year < hoy.year && fechaCre.month == hoy.month && fechaCre.dayOfMonth == hoy.dayOfMonth) {
+                    val atras = hoy.year - fechaCre.year
+                    val etiq = if (atras == 1) "TAL DÍA COMO HOY · HACE 1 AÑO" else "TAL DÍA COMO HOY · HACE $atras AÑOS"
+                    mejorRecuerdo = RecuerdoAlbum(
+                        album = alb,
+                        paginaId = pags.firstOrNull()?.id,
+                        foto = pags.firstOrNull()?.fotos?.firstOrNull() ?: alb.fotosBandeja.firstOrNull(),
+                        anio = fechaCre.year,
+                        aniosAtras = atras,
+                        esExactoHoy = true,
+                        etiqueta = etiq,
+                    )
+                }
+            }
+
+            if (mejorRecuerdo != null) exactos += mejorRecuerdo
+        }
+        return exactos.sortedBy { it.aniosAtras }
+    }
+
+    fun recuerdosParaHoy(hoy: LocalDate = LocalDate.now(), zona: ZoneId = ZoneId.systemDefault()): List<RecuerdoAlbum> {
+        val lista = albumes()
+        val pags = lista.associate { it.id to paginasDe(it.id) }
+        return recuerdosEnLista(lista, pags, hoy, zona)
+    }
 }

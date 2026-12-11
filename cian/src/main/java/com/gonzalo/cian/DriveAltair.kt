@@ -141,6 +141,7 @@ object DriveAltair {
     /** Descarga (o devuelve de caché local) una foto de Drive por su `driveId`. */
     suspend fun descargaFotoCache(ctx: Context, driveId: String, miniaturaUrl: String = ""): File? = withContext(Dispatchers.IO) {
         if (driveId.isBlank()) return@withContext null
+        OfflineAltair.archivoLocal(ctx, driveId)?.let { return@withContext it }
         val destino = File(dirCacheFotos(ctx), "gd_$driveId.jpg")
         if (destino.exists() && destino.length() > 0L) return@withContext destino
         if (!disponible(ctx)) return@withContext null
@@ -199,6 +200,7 @@ object DriveAltair {
             if (f.exists() && f.length() > 0L) return f
         }
         if (foto.driveId.isNotBlank()) {
+            OfflineAltair.archivoLocal(ctx, foto.driveId)?.let { return it }
             val gdFile = File(dirCacheFotos(ctx), "gd_${foto.driveId}.jpg")
             if (gdFile.exists() && gdFile.length() > 0L) return gdFile
         }

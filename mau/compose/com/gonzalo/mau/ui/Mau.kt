@@ -32,7 +32,7 @@ interface MauCasa {
     fun enPrincipal(f: () -> Unit)
 }
 
-/** Las seis apps de la suite, como salen en el menú de Mau (con los colores de su icono). */
+/** Las siete apps de la suite, como salen en el menú de Mau (con los colores de su icono). */
 class AppSuite(
     val app: String, val nombre: String, val que: String, val letra: String,
     val fondo: Color, val tinta: Color, val punto: Color, val sobrePunto: Color, val acento: Color
@@ -44,7 +44,8 @@ val APPS_SUITE = listOf(
     AppSuite("cobalto", "Nova", "ESCRITOS", "N", Color(0xFF19202E), Color(0xFFF2EEDC), Color(0xFFB5B83A), Color(0xFF19202E), Color(0xFFB5B83A)),
     AppSuite("azabache", "Polaris", "DIARIO", "P", Color(0xFF171515), Color(0xFFF2EEDC), Color(0xFFB3362E), Color(0xFFFFFFFF), Color(0xFFB3362E)),
     AppSuite("mostaza", "Sirius", "CINE", "S", Color(0xFF6B4A22), Color(0xFFF8F0D4), Color(0xFFE9D9C0), Color(0xFF3E2A12), Color(0xFFD98A9B)),
-    AppSuite("cobre", "Pulsar", "TELE", "P", Color(0xFF4A1018), Color(0xFFF8F0D4), Color(0xFFE89A5A), Color(0xFF3A0C12), Color(0xFFE89A5A))
+    AppSuite("cobre", "Pulsar", "TELE", "P", Color(0xFF4A1018), Color(0xFFF8F0D4), Color(0xFFE89A5A), Color(0xFF3A0C12), Color(0xFFE89A5A)),
+    AppSuite("cian", "Altair", "ÁLBUMES", "A", Color(0xFF16231D), Color(0xFFEDF2EE), Color(0xFF2D7A62), Color(0xFFFFFFFF), Color(0xFF2D7A62))
 )
 
 /** Una acción del menú de Mau propia de una app (p. ej. el sprint de Thot). Solo sale si [visible]. */

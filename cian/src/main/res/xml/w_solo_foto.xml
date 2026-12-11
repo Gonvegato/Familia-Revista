@@ -6,6 +6,7 @@
     android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="10800000"
     android:initialLayout="@layout/w_marco"
+    android:previewImage="@drawable/w_prev_solo_foto"
     android:description="@string/w_solo_foto_d"
     android:widgetCategory="home_screen"
     android:widgetFeatures="reconfigurable"

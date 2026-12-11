@@ -1,7 +1,7 @@
 package com.gonzalo.mau
 
 /** Las posturas de Mau (una por dibujo de docs/mau/svg). */
-enum class Pose { SENTADO, LEYENDO, ESCRIBIENDO, VIENDO, CELEBRANDO, TAPANDOSE, DURMIENDO, JUGANDO, RONRONEANDO, BOSTEZANDO, ESCONDIDO }
+enum class Pose { SENTADO, LEYENDO, ESCRIBIENDO, VIENDO, CELEBRANDO, TAPANDOSE, DURMIENDO, JUGANDO, RONRONEANDO, BOSTEZANDO, FOTOGRAFIANDO, ESCONDIDO }
 
 /** Un dibujo de Mau: su tamaño (el viewBox: 200 × 220; escondido, 200 × 80) y su árbol de grupos y trazos. */
 class Dibujo(val ancho: Float, val alto: Float, val raiz: Grupo)
@@ -51,6 +51,7 @@ internal val PIVOTES: Map<Pose, Pivotes> = mapOf(
     Pose.JUGANDO to Pivotes(Punto(64f, 198f), Punto(95.7f, 151.7f), Punto(80f, 98f), Punto(125.6f, 104.4f)),
     Pose.RONRONEANDO to Pivotes(Punto(138f, 206f), Punto(96.7f, 112.7f), Punto(81f, 59f), Punto(126.6f, 65.4f)),
     Pose.BOSTEZANDO to Pivotes(Punto(138f, 206f), Punto(104.3f, 107.7f), Punto(74.4f, 60.4f), Punto(120f, 54f)),
+    Pose.FOTOGRAFIANDO to Pivotes(Punto(138f, 206f), Punto(100f, 112f), Punto(77f, 61f), Punto(123f, 61f)),
     Pose.ESCONDIDO to Pivotes(null, Punto(100f, 120f), Punto(77f, 69f), Punto(123f, 69f))
 )
 

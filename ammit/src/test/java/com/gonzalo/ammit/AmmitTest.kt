@@ -35,7 +35,7 @@ class AmmitTest {
     private fun limpia0() { ctx.getSharedPreferences("ammit", Context.MODE_PRIVATE).edit().clear().commit(); Ammit.cargar(ctx) }
 
     @Test fun pasanLaFamiliaYLoImprescindible() {
-        listOf("com.gonzalo.gamerate", "com.gonzalo.hiedra", "com.gonzalo.marfil", "com.gonzalo.cobalto", "com.gonzalo.mostaza", "com.gonzalo.cobre")
+        listOf("com.gonzalo.gamerate", "com.gonzalo.hiedra", "com.gonzalo.marfil", "com.gonzalo.cobalto", "com.gonzalo.mostaza", "com.gonzalo.cobre", "com.gonzalo.cian")
             .forEach { assertTrue(it, Ammit.pasa(it)) }
         assertTrue(Ammit.pasa("com.gonzalo.ammit")); assertTrue(Ammit.pasa("com.android.systemui"))
         assertTrue("el instalador (las versiones nuevas de la familia)", Ammit.pasa("com.google.android.packageinstaller"))

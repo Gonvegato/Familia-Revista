@@ -18,6 +18,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
@@ -91,7 +92,9 @@ class DiarioAcciones(
     /** Una ficha de las que habla lo que escribiste ("categoría:id"). */
     val abrirRef: (String) -> Unit = {},
     /** El recordatorio para escribir (null: sin botón). */
-    val aviso: (() -> Unit)? = null
+    val aviso: (() -> Unit)? = null,
+    /** Abrir un álbum/recuerdo de Altair vinculado a ese día. */
+    val abrirAlbum: (AlbumDia) -> Unit = {}
 )
 
 @Composable
@@ -211,6 +214,29 @@ private fun PalabrasFila(n: Int) {
     }
 }
 
+/** Álbumes o fotos de Altair vinculados a ese día. */
+@Composable
+private fun AlbumesFila(albumes: List<AlbumDia>, acc: DiarioAcciones) {
+    albumes.forEach { a ->
+        Row(
+            Modifier.fillMaxWidth().clickable { acc.abrirAlbum(a) }.padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Rounded.PhotoLibrary, null, tint = ColGeneral, modifier = Modifier.size(22.dp))
+            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                Text(a.titulo, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = Charcoal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val info = listOfNotNull(
+                    a.lugar.ifBlank { null },
+                    if (a.fotos > 0) "${a.fotos} ${if (a.fotos == 1) "foto" else "fotos"}" else null,
+                    "Altair"
+                ).joinToString(" · ")
+                Text(info, color = Muted, fontSize = 12.5.sp)
+            }
+            Text("ABRIR →", color = ColGeneral, fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+        }
+    }
+}
+
 @Composable
 private fun HoyBloque(d: Dia?, enCurso: List<Pair<Kind, Play>>, soloLectura: Boolean, pareja: String?, nombreDe: (String) -> String?, acc: DiarioAcciones) {
     val hoy = today()
@@ -220,7 +246,8 @@ private fun HoyBloque(d: Dia?, enCurso: List<Pair<Kind, Play>>, soloLectura: Boo
         if (!soloLectura) Escribir(if (d?.notas.isNullOrEmpty()) "¿Qué tal hoy? Lo que has jugado, leído o visto, lo que te ha gustado…" else "Añadir algo más") { acc.escribir(hoy, null) }
         d?.toques?.forEach { t -> ToqueFila(t, acc) }
         if (d != null && d.palabras > 0) PalabrasFila(d.palabras)
-        if (d == null || d.toques.isEmpty()) Text(
+        if (d != null && d.albumes.isNotEmpty()) AlbumesFila(d.albumes, acc)
+        if (d == null || (d.toques.isEmpty() && d.albumes.isEmpty())) Text(
             if (soloLectura) "Hoy aún no hay nada." else "Lo que termines, empieces, leas o juegues hoy aparecerá aquí solo.",
             color = Muted, fontFamily = Display, fontStyle = FontStyle.Italic, fontSize = 15.sp, lineHeight = 20.sp, modifier = Modifier.padding(vertical = 8.dp)
         )
@@ -308,6 +335,7 @@ private fun DiaPagina(d: Dia, soloLectura: Boolean, pareja: String?, nombreDe: (
         d.notas.forEach { n -> NotaBloque(n, soloLectura, pareja, nombreDe, acc) }
         d.toques.forEach { t -> ToqueFila(t, acc) }
         if (d.palabras > 0) PalabrasFila(d.palabras)
+        if (d.albumes.isNotEmpty()) AlbumesFila(d.albumes, acc)
         Spacer(Modifier.height(10.dp))
     }
 }
@@ -394,6 +422,13 @@ private fun TalDiaBloque(l: List<Pair<Int, Dia>>, acc: DiarioAcciones) {
                     if (r.isNotBlank()) Text(" · " + r.replaceFirstChar { it.lowercase() }, color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 }
             }
+            d.albumes.take(2).forEach { a ->
+                Text(
+                    "📷 ${a.titulo} · Altair →",
+                    fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = ColGeneral,
+                    modifier = Modifier.padding(vertical = 3.dp).clickable { acc.abrirAlbum(a) }
+                )
+            }
         }
         Spacer(Modifier.height(10.dp))
     }
@@ -416,11 +451,13 @@ private fun DiaHoja(d: Dia, soloLectura: Boolean, pareja: String?, nombreDe: (St
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                 val ac = DiarioAcciones(
                     abrir = { onCerrar(); acc.abrir(it) }, cita = { t, n -> onCerrar(); acc.cita(t, n) }, captura = { onCerrar(); acc.captura(it) },
-                    escribir = { dia, n -> onCerrar(); acc.escribir(dia, n) }, apuntar = acc.apuntar, abrirRef = { onCerrar(); acc.abrirRef(it) }
+                    escribir = { dia, n -> onCerrar(); acc.escribir(dia, n) }, apuntar = acc.apuntar, abrirRef = { onCerrar(); acc.abrirRef(it) },
+                    abrirAlbum = { a -> onCerrar(); acc.abrirAlbum(a) }
                 )
                 d.notas.forEach { n -> NotaBloque(n, soloLectura, pareja, nombreDe, ac) }
                 d.toques.forEach { t -> ToqueFila(t, ac) }
                 if (d.palabras > 0) PalabrasFila(d.palabras)
+                if (d.albumes.isNotEmpty()) AlbumesFila(d.albumes, ac)
                 if (!soloLectura) Escribir(if (d.notas.isEmpty()) "Escribir sobre este día" else "Añadir algo más") { onCerrar(); acc.escribir(d.dia, null) }
             }
         }

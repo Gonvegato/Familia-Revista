@@ -151,9 +151,11 @@ fun CrearAlbumWizard(
                         filtroElegido = albumConFotos.filtroAlbum,
                     ) { progreso = it }
                 }
-                albumConFotos.id
-            }.onSuccess { albumId ->
+                Triple(albumConFotos.id, albumConFotos.titulo, RepositorioAltair.paginasDe(albumConFotos.id).size)
+            }.onSuccess { (albumId, titAlbum, numPags) ->
                 trabajando = false
+                if (automatico) MauAltair.autoAlbum(numPags, elegidas.size) else MauAltair.albumCreado(titAlbum)
+                AtajoAltair.pon(ctx)
                 Widgets.refrescarTodos(ctx)
                 onCreado(albumId)
             }.onFailure {
@@ -169,7 +171,7 @@ fun CrearAlbumWizard(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .background(Charcoal)
+                    .background(BarraOscuraFondo)
                     .statusBarsPadding()
                     .padding(horizontal = 20.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -177,20 +179,20 @@ fun CrearAlbumWizard(
             ) {
                 EnlaceRevista(
                     texto = if (paso == 2) "← Datos" else "← Cancelar",
-                    color = Paper.copy(alpha = 0.85f),
+                    color = BarraOscuraTinta.copy(alpha = 0.85f),
                 ) {
                     if (!trabajando) {
                         if (paso == 2) paso = 1 else onCerrar()
                     }
                 }
-                NombreConPunto(if (paso == 1) "Nuevo álbum" else "Elegir fotos", 20.sp, Paper)
+                NombreConPunto(if (paso == 1) "Nuevo álbum" else "Elegir fotos", 20.sp, BarraOscuraTinta)
                 Text(
                     "PASO $paso/2",
                     fontFamily = Body,
                     fontWeight = FontWeight.Black,
                     fontSize = 10.sp,
                     letterSpacing = 1.sp,
-                    color = AcentoCabecera,
+                    color = BarraOscuraAcento,
                 )
             }
 
@@ -272,7 +274,7 @@ fun CrearAlbumWizard(
                     }
 
                     if (error.isNotBlank()) {
-                        Text(error, fontFamily = Body, fontSize = 12.sp, color = Color(0xFFB43B2A))
+                        Text(error, fontFamily = Body, fontSize = 12.sp, color = Peligro)
                     }
 
                     if (trabajando) {

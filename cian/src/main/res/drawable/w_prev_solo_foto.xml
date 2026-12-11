@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="180dp"
+    android:height="180dp"
+    android:viewportWidth="180"
+    android:viewportHeight="180">
+    <!-- Marco papel crema con foto protagonista -->
+    <path
+        android:fillColor="#F4EBD6"
+        android:pathData="M14,0 L166,0 A14,14 0 0,1 180,14 L180,166 A14,14 0 0,1 166,180 L14,180 A14,14 0 0,1 0,166 L0,14 A14,14 0 0,1 14,0 Z" />
+    <!-- Paspartú verde eucalipto -->
+    <path
+        android:fillColor="#2D7A62"
+        android:pathData="M18,12 L162,12 A6,6 0 0,1 168,18 L168,162 A6,6 0 0,1 162,168 L18,168 A6,6 0 0,1 12,162 L12,18 A6,6 0 0,1 18,12 Z" />
+    <!-- Cielo suave -->
+    <path
+        android:fillColor="#8CC6B2"
+        android:pathData="M22,16 L158,16 A4,4 0 0,1 162,20 L162,160 A4,4 0 0,1 158,164 L22,164 A4,4 0 0,1 18,160 L18,20 A4,4 0 0,1 22,16 Z" />
+    <!-- Sol -->
+    <path
+        android:fillColor="#E9C265"
+        android:pathData="M128,48 m-14,0 a14,14 0 1,0 28,0 a14,14 0 1,0 -28,0" />
+    <!-- Lomas -->
+    <path
+        android:fillColor="#245E4C"
+        android:pathData="M18,124 L62,84 L106,120 L140,94 L162,114 L162,164 L18,164 Z" />
+    <path
+        android:fillColor="#16231D"
+        android:pathData="M18,136 L76,102 L126,142 L162,126 L162,164 L18,164 Z" />
+    <!-- Cabecera opcional sutil -->
+    <path
+        android:fillColor="#2D7A62"
+        android:pathData="M24,24 L68,24 L68,29 L24,29 Z" />
+</vector>

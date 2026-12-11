@@ -187,6 +187,9 @@ private fun RevistaHome(m: ShellModel) {
         // Escritos: lo último que diste por terminado en Cobalto
         if (!m.readOnly && m.write != null) RevistaEscritos(m.write)
 
+        // Álbumes: el último álbum de Altair (viajes y recuerdos)
+        if (!m.readOnly) RevistaAlbumes()
+
         // Tu pareja: lo que te recomienda y lo último que ha hecho
         RevistaPareja(m)
 

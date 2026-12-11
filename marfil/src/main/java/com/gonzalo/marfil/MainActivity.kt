@@ -67,6 +67,13 @@ class MainActivity : ComponentActivity() {
         }
         // Mau, el gato de la familia, encima de todo (sin barra de pestañas abajo: no hace falta margen)
         com.gonzalo.familia.MauMovil.pon(this, "marfil", com.gonzalo.mau.Lugar.CASA)
+        if (savedInstanceState == null && com.gonzalo.mau.ui.Mau.iniciado && com.gonzalo.mau.ui.Mau.cerebro.primeraVezHoy("marfil_hola", com.gonzalo.mau.ui.Mau.ahora())) {
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                if (!isFinishing && !isDestroyed && com.gonzalo.mau.ui.Mau.iniciado) {
+                    com.gonzalo.mau.ui.Mau.di(com.gonzalo.mau.ui.Mau.cerebro.elige(com.gonzalo.mau.Frases.lecturaCasa))
+                }
+            }, 3_200)
+        }
     }
 
     /** Al volver a la app: colores de Atrio al día y la cuenta en directo. */

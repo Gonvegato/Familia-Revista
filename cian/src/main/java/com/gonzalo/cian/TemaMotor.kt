@@ -477,8 +477,13 @@ fun acentoLegible(c: Color, fondo: Color, hacia: Color, minimo: Float = 4.5f): C
     return x
 }
 
+val BarraOscuraFondo: Color get() = if (Skin.tones.darkBg) Crudo else Charcoal
+val BarraOscuraTinta: Color get() = if (Skin.tones.darkBg) Charcoal else Paper
+val BarraOscuraAcento: Color get() = acentoLegible(AcentoBloque, BarraOscuraFondo, BarraOscuraTinta, minimo = 3.2f)
+val Peligro: Color get() = if (Skin.tones.darkBg) Color(0xFFEF6F5E) else Color(0xFFB43B2A)
+
 val Acento: Color get() = acentoLegible(AcentoBloque, Paper, Charcoal)
-val AcentoCabecera: Color get() = acentoLegible(AcentoBloque, Charcoal, Paper, minimo = 3.2f)
+val AcentoCabecera: Color get() = BarraOscuraAcento
 val SobreBloque: Color get() = if (AcentoBloque.luminance2() > 0.5f) Color(0xFF14151A) else Color.White
 val SobreAcento: Color get() = if (Acento.luminance2() > 0.5f) Color(0xFF14151A) else Color.White
 val Dorado: Color get() = Color(Skin.tones.gold)
@@ -559,6 +564,10 @@ data class TonosAltair(
     val cabeceraFondo: Color,
     val cabeceraTinta: Color,
     val oscuro: Boolean,
+    val barraOscuraFondo: Color = cabeceraFondo,
+    val barraOscuraTinta: Color = cabeceraTinta,
+    val barraOscuraAcento: Color = acentoBrillante,
+    val peligro: Color = if (oscuro) Color(0xFFEF6F5E) else Color(0xFFB43B2A),
 )
 
 val LocalTonos = compositionLocalOf {
@@ -585,11 +594,15 @@ fun AltairTheme(content: @Composable () -> Unit) {
         tinta = Charcoal,
         apagado = Muted,
         acento = Acento,
-        acentoBrillante = AcentoCabecera,
+        acentoBrillante = BarraOscuraAcento,
         sobreAcento = SobreAcento,
-        cabeceraFondo = Charcoal,
-        cabeceraTinta = Paper,
+        cabeceraFondo = BarraOscuraFondo,
+        cabeceraTinta = BarraOscuraTinta,
         oscuro = Skin.tones.darkBg,
+        barraOscuraFondo = BarraOscuraFondo,
+        barraOscuraTinta = BarraOscuraTinta,
+        barraOscuraAcento = BarraOscuraAcento,
+        peligro = Peligro,
     )
     CompositionLocalProvider(
         LocalDensity provides Density(d.density, d.fontScale * Skin.escala / 100f),

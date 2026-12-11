@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="180dp"
+    android:height="44dp"
+    android:viewportWidth="180"
+    android:viewportHeight="44">
+    <!-- Marca editorial minimal ALTAIR. sobre fondo transparente -->
+    <path android:fillColor="#16231D" android:pathData="M24,31 L34,12 L39,12 L49,31 L43,31 L41,26 L32,26 L30,31 Z M34,22 L39,22 L36.5,16 Z" />
+    <path android:fillColor="#16231D" android:pathData="M53,12 L58,12 L58,26 L69,26 L69,31 L53,31 Z" />
+    <path android:fillColor="#16231D" android:pathData="M71,12 L90,12 L90,17 L83,17 L83,31 L78,31 L78,17 L71,17 Z" />
+    <path android:fillColor="#16231D" android:pathData="M91,31 L101,12 L106,12 L116,31 L110,31 L108,26 L99,26 L97,31 Z M101,22 L106,22 L103.5,16 Z" />
+    <path android:fillColor="#16231D" android:pathData="M120,12 L125,12 L125,31 L120,31 Z" />
+    <path android:fillColor="#16231D" android:pathData="M130,12 L143,12 A6,6 0 0,1 143,23 L146,31 L140,31 L137,23 L135,23 L135,31 L130,31 Z M135,16 L135,19 L142,19 L142,16 Z" />
+    <!-- Punto eucalipto -->
+    <path android:fillColor="#2D7A62" android:pathData="M154,28 m-3.5,0 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0" />
+</vector>

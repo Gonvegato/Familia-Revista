@@ -139,7 +139,7 @@ fun PantAjustes(a: AjustesActivity, vuelta: Int, falta: Boolean) {
                 style = TextStyle(t.fondo, 58.sp, FontWeight.ExtraBold, fontFamily = Diseno.Grotesca, letterSpacing = (-1.5).sp))
         }
         Column(Modifier.widthIn(max = 720.dp).padding(horizontal = 24.dp, vertical = 18.dp).navigationBarsPadding()) {
-            BasicText("Encendido, solo pasan Polaris, Orion, Lyra, Nova, Sirius y Pulsar: el resto de apps quedan eclipsadas hasta que cumplas tu objetivo. Se enciende y se apaga desde su widget o su botón en la barra de arriba.",
+            BasicText("Encendido, solo pasan Polaris, Orion, Lyra, Nova, Sirius, Pulsar y Altair: el resto de apps quedan eclipsadas hasta que cumplas tu objetivo. Se enciende y se apaga desde su widget o su botón en la barra de arriba.",
                 style = TextStyle(t.gris, 15.sp, fontFamily = Diseno.Texto, lineHeight = 22.sp))
             if (falta && !listo) BasicText("Para encenderlo falta algún paso de abajo.", style = TextStyle(t.acento, 15.sp, FontWeight.Bold, fontFamily = Diseno.Texto), modifier = Modifier.padding(top = 10.dp))
 
@@ -175,13 +175,13 @@ fun PantAjustes(a: AjustesActivity, vuelta: Int, falta: Boolean) {
             }
             Titulo("Qué pasa con Eclipse encendido", t)
             listOf(
-                "Pasan las seis estrellas de la familia (Polaris, Orion, Lyra, Nova, Sirius y Pulsar), tu pantalla de inicio, la barra de arriba, el teclado y las pantallas de Android que necesitan (permisos y actualizaciones).",
+                "Pasan las siete estrellas de la familia (Polaris, Orion, Lyra, Nova, Sirius, Pulsar y Altair), tu pantalla de inicio, la barra de arriba, el teclado y las pantallas de Android que necesitan (permisos y actualizaciones).",
                 "Todo lo demás, no: tampoco Ajustes, la cámara o el teléfono. Reiniciar el dispositivo no lo apaga, pero el botón de la barra siempre funciona.",
                 "Para soltarlo antes de tiempo tendrás que escribir 300 palabras en Nova o leer un capítulo en Lyra.",
             ).forEach { BasicText("·  $it", style = TextStyle(t.tinta, 15.sp, fontFamily = Diseno.Texto, lineHeight = 22.sp), modifier = Modifier.padding(vertical = 4.dp)) }
             val ver = runCatching { a.packageManager.getPackageInfo(a.packageName, 0).versionName }.getOrNull().orEmpty()
             BasicText("ECLIPSE $ver", style = TextStyle(t.gris, 10.sp, FontWeight.Bold, fontFamily = Diseno.Texto, letterSpacing = 1.4.sp), modifier = Modifier.padding(top = 24.dp))
-            BasicText("Hermano de Polaris, Orion, Lyra, Nova, Sirius y Pulsar: el guardián del enfoque.", style = TextStyle(t.gris, 14.sp, fontFamily = Diseno.Cursiva), modifier = Modifier.padding(top = 4.dp, bottom = 20.dp))
+            BasicText("Hermano de Polaris, Orion, Lyra, Nova, Sirius, Pulsar y Altair: el guardián del enfoque.", style = TextStyle(t.gris, 14.sp, fontFamily = Diseno.Cursiva), modifier = Modifier.padding(top = 4.dp, bottom = 20.dp))
         }
     }
 }

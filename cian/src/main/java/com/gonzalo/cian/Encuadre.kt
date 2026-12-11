@@ -130,7 +130,8 @@ fun decodificaConExif(archivo: File, reqW: Int, reqH: Int): Bitmap? {
 fun modeloImagenFoto(foto: CapaFoto, tokenDrive: String, maxPx: Int = 1200): Any? {
     val ctx = LocalContext.current
     val thumbVer = CacheMiniaturasDrive.version
-    val local = remember(foto.rutaLocal, foto.driveId, thumbVer) {
+    val offVer = OfflineAltair.version
+    val local = remember(foto.rutaLocal, foto.driveId, thumbVer, offVer) {
         DriveAltair.archivoLocalSiExiste(ctx, foto) ?: CacheMiniaturasDrive.miniaturaLocal(ctx, foto.driveId)
     }
     if (local != null) return local
@@ -165,7 +166,9 @@ fun ImagenFotoEncuadrada(
     val ctx = LocalContext.current
     val modelo = modeloImagenFoto(foto, tokenDrive)
     val cf = remember(filtro) { colorFilterCompose(filtro) }
-    var medidas by remember(foto.id, foto.rutaLocal, foto.driveId) {
+    val thumbVer = CacheMiniaturasDrive.version
+    val offVer = OfflineAltair.version
+    var medidas by remember(foto.id, foto.rutaLocal, foto.driveId, thumbVer, offVer) {
         val f = (DriveAltair.archivoLocalSiExiste(ctx, foto) ?: CacheMiniaturasDrive.miniaturaLocal(ctx, foto.driveId))
         mutableStateOf(f?.let { medidasFoto(it) })
     }
@@ -247,13 +250,13 @@ fun EditorEncuadreFoto(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .background(Charcoal)
+                    .background(BarraOscuraFondo)
                     .statusBarsPadding()
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 14.dp)
             ) {
-                EnlaceRevista("← Cancelar", Modifier.padding(top = 6.dp), color = Paper.copy(alpha = 0.75f)) { alCerrar() }
-                NombreConPunto("Encuadrar", 44.sp, Paper, Modifier.padding(top = 2.dp))
+                EnlaceRevista("← Cancelar", Modifier.padding(top = 6.dp), color = BarraOscuraTinta.copy(alpha = 0.78f)) { alCerrar() }
+                NombreConPunto("Encuadrar", 44.sp, BarraOscuraTinta, Modifier.padding(top = 2.dp))
             }
 
             Text(

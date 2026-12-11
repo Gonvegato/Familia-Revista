@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="250dp"
+    android:height="180dp"
+    android:viewportWidth="250"
+    android:viewportHeight="180">
+    <path
+        android:fillColor="#F4EBD6"
+        android:pathData="M14,0 L236,0 A14,14 0 0,1 250,14 L250,166 A14,14 0 0,1 236,180 L14,180 A14,14 0 0,1 0,166 L0,14 A14,14 0 0,1 14,0 Z" />
+    <!-- Antetítulo y regla -->
+    <path android:fillColor="#2D7A62" android:pathData="M16,13 L92,13 L92,19 L16,19 Z" />
+    <path android:fillColor="#5D7066" android:pathData="M210,13 L234,13 L234,19 L210,19 Z" />
+    <path android:fillColor="#D0DDD4" android:pathData="M16,27 L234,27 L234,28.5 L16,28.5 Z" />
+    <!-- Fotos del álbum (hero + 2 miniaturas) -->
+    <path android:fillColor="#2D7A62" android:pathData="M18,36 L146,36 A6,6 0 0,1 152,42 L152,140 A6,6 0 0,1 146,146 L18,146 A6,6 0 0,1 12,140 L12,42 A6,6 0 0,1 18,36 Z" />
+    <path android:fillColor="#16231D" android:pathData="M16,102 L64,74 L106,104 L132,86 L152,108 L152,146 L12,146 Z" />
+    <path android:fillColor="#E9C265" android:pathData="M122,62 m-9,0 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0" />
+    <path android:fillColor="#8CC6B2" android:pathData="M164,36 L232,36 A5,5 0 0,1 237,41 L237,83 A5,5 0 0,1 232,88 L164,88 A5,5 0 0,1 159,83 L159,41 A5,5 0 0,1 164,36 Z" />
+    <path android:fillColor="#C45335" android:pathData="M164,96 L232,96 A5,5 0 0,1 237,101 L237,141 A5,5 0 0,1 232,146 L164,146 A5,5 0 0,1 159,141 L159,101 A5,5 0 0,1 164,96 Z" />
+    <!-- Título inferior -->
+    <path android:fillColor="#16231D" android:pathData="M16,156 L148,156 L148,165 L16,165 Z" />
+</vector>

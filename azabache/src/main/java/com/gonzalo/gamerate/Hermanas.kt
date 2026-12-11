@@ -32,6 +32,7 @@ object Hermanas {
     const val PAQ_MARFIL = "com.gonzalo.marfil"
     const val PAQ_COBALTO = "com.gonzalo.cobalto"
     const val PAQ_MOSTAZA = "com.gonzalo.mostaza"
+    const val PAQ_CIAN = "com.gonzalo.cian"
     private const val STALE = 150L * 86_400_000L
 
     /** Sube cuando llega algo nuevo (la app vuelve a leer sus listas). */
@@ -91,6 +92,79 @@ object Hermanas {
         val i = lanzador(c, PAQ_MARFIL) ?: return false
         i.putExtra("go", "escritos"); if (obra.isNotBlank()) i.putExtra("obra", obra)
         c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true
+    }
+    /** Abre Altair directamente en ese álbum (en su ficha o en su lector de páginas). */
+    fun abrirEnAltair(c: Context, albumId: String = "", lector: Boolean = false): Boolean {
+        val i = lanzador(c, PAQ_CIAN) ?: return false
+        if (albumId.isNotBlank()) i.putExtra(if (lector) "abrir_lector" else "abrir_album", albumId)
+        c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true
+    }
+
+    /** Un álbum de Altair leído desde `albumes` + `album_paginas` en la cuenta de La Familia. */
+    data class AlbumCian(
+        val id: String,
+        val titulo: String,
+        val lugar: String,
+        val fechaTexto: String,
+        val tipo: String,
+        val creadoEn: Long,
+        val actualizadoEn: Long,
+        val totalPaginas: Int,
+        val totalFotos: Int,
+        val fotosPorDia: Map<Long, Int>
+    )
+
+    fun albumesCian(zona: ZoneId = ZoneId.systemDefault()): List<AlbumCian> {
+        val colAlb = runCatching { com.gonzalo.familia.LaFamilia.coleccion("albumes") }.getOrNull() ?: return emptyList()
+        val colPag = runCatching { com.gonzalo.familia.LaFamilia.coleccion("album_paginas") }.getOrNull()
+        val pagPorAlb = colPag?.vivos().orEmpty().groupBy { it.texto("album") }
+        return colAlb.vivos()
+            .filter { !it.si("arch") }
+            .map { n ->
+                val pags = pagPorAlb[n.ref].orEmpty()
+                var totalFotos = 0
+                val dias = HashMap<Long, Int>()
+                for (p in pags) {
+                    val fotosRaw = p.texto("fotos")
+                    val arr = runCatching { JSONArray(fotosRaw) }.getOrNull() ?: continue
+                    totalFotos += arr.length()
+                    for (idx in 0 until arr.length()) {
+                        val f = arr.optJSONObject(idx) ?: continue
+                        val tms = f.optLong("tms", 0L)
+                        if (tms > 0L) {
+                            val d = diaDe(tms, zona)
+                            dias[d] = (dias[d] ?: 0) + 1
+                        }
+                    }
+                }
+                val creado = n.entero("creado")
+                if (dias.isEmpty() && creado > 0L) {
+                    dias[diaDe(creado, zona)] = totalFotos
+                }
+                AlbumCian(
+                    id = n.ref,
+                    titulo = n.texto("titulo").ifBlank { "Álbum sin título" },
+                    lugar = n.texto("lugar"),
+                    fechaTexto = n.texto("fecha"),
+                    tipo = n.texto("tipo"),
+                    creadoEn = creado,
+                    actualizadoEn = n.entero("act"),
+                    totalPaginas = pags.size,
+                    totalFotos = totalFotos,
+                    fotosPorDia = dias
+                )
+            }
+            .sortedByDescending { it.actualizadoEn }
+    }
+
+    fun albumesPorDia(zona: ZoneId = ZoneId.systemDefault()): Map<Long, List<AlbumDia>> {
+        val out = HashMap<Long, ArrayList<AlbumDia>>()
+        for (a in albumesCian(zona)) {
+            for ((d, cnt) in a.fotosPorDia) {
+                out.getOrPut(d) { ArrayList() } += AlbumDia(a.id, a.titulo, a.lugar, maxOf(cnt, if (a.fotosPorDia.size == 1) a.totalFotos else cnt))
+            }
+        }
+        return out
     }
 
     // ================================================================ lo que sube cada una (sin red: se puede probar)

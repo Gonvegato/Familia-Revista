@@ -553,8 +553,10 @@ fun DialogoBorradorMagico(
                                     ) { progreso = it }
                                 }.onSuccess { generadas ->
                                     trabajando = false
-                                    if (generadas.isNotEmpty()) onCompletado(generadas.first().id)
-                                    else error = "No se generaron páginas nuevas."
+                                    if (generadas.isNotEmpty()) {
+                                        MauAltair.borradorMagico()
+                                        onCompletado(generadas.first().id)
+                                    } else error = "No se generaron páginas nuevas."
                                 }.onFailure {
                                     trabajando = false
                                     error = it.message ?: "Error al crear el álbum automáticamente"
@@ -598,7 +600,7 @@ fun DialogoBorradorMagico(
                 }
 
                 if (error.isNotBlank()) {
-                    Text(error, fontFamily = Body, fontSize = 12.sp, color = Color(0xFFB43B2A))
+                    Text(error, fontFamily = Body, fontSize = 12.sp, color = Peligro)
                 }
             }
         },

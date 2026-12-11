@@ -281,9 +281,18 @@ queda en el móvil.
 | `gasto` | Lo gastado en la API: `<AAAAMM>_<dispositivo>_<h\|s>` = millonésimas de dólar (Haiku o Sonnet) de ese mes en ese dispositivo; el del mes es la suma |
 | `ajustes` | `tope` (dólares al mes; de serie, 100) y `auto` (lo de entre partidos, solo) |
 
+### `albumes/<id>`, `album_paginas/<id>` y `altair_config/*` (Altair · `com.gonzalo.cian`)
+
+Los álbumes de viajes y recuerdos de Altair, sincronizados campo a campo (`m/<campo>`, `u`, `familia_sello/<col>`) para convivir entre tus dispositivos y dejar que Polaris los integre en la portada y el Diario (y que tu pareja pueda hojearlos en solo lectura).
+
+- `albumes/<id>`: `titulo`, `sub`, `lugar`, `fecha`, `tipo` (`viaje` / `dia` / `especial`), `formato` (`vertical` / `cuadrado` / `horizontal`), `portadaGd`, `portadaLoc`, `pz`/`pcx`/`pcy` (encuadre de portada), `dirGd`, `dirRuta`, `filtro`, `bandeja` (texto JSON con `CapaFoto`), `creado`, `act` y `arch` (archivado).
+- `album_paginas/<id>`: `album` (id del álbum), `orden`, `titulo`, `pie`, `disp` (diseño de página), `fondo`, `fondoC`, `marco`, `fotos` (JSON de fotos con `tms` = fecha EXIF en ms, `gps`/`lat`/`lon`, encuadre y filtro), `decos` (JSON de pegatinas y cintas), `textos` (JSON de bloques de texto), `ruta` (JSON de paradas de mapa GPS) y `act`.
+- `altair_config/drive`: `carpetaId`, `carpetaNombre`, `autoSubida`, `cacheAuto` y `cacheDirs` (JSON de carpetas de Drive con caché local de miniaturas).
+- `altair_config/preferencias`: `formato`, `marco`, `pdfAlta` y `pdfDrive`.
+
 ### `ajustes/<nombre>`
 
-`ajustes/marfil`, `ajustes/hiedra`, `ajustes/cobalto`, `ajustes/mostaza`, `ajustes/cobre`, `ajustes/ptah`, `ajustes/shai` (la apariencia de cada app: campo `skin`; Marfil también `lector`, los ajustes
+`ajustes/marfil`, `ajustes/hiedra`, `ajustes/cobalto`, `ajustes/mostaza`, `ajustes/cobre`, `ajustes/altair`, `ajustes/ptah`, `ajustes/shai` (la apariencia de cada app: campo `skin`; Marfil también `lector`, los ajustes
 del lector; Hiedra también `ini`, su portada), `ajustes/azabache` (`at` y `skin`: la apariencia de Azabache, que las demás pueden
 copiar) y `ajustes/lectura` (los objetivos: `dia` minutos al día, `ano` libros del año, `anio` el año en que se fijó; los fija Marfil).
 Lo demás que eliges en cada app, en `ajustes/<app>_<grupo>` (abajo).

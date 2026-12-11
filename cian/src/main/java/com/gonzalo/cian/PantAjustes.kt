@@ -1,8 +1,12 @@
 package com.gonzalo.cian
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -11,11 +15,17 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.gonzalo.familia.Avisos
+import com.gonzalo.familia.EstiloWidget
 import com.gonzalo.familia.LaFamilia
 import com.gonzalo.familia.UltimoFallo
 import kotlinx.coroutines.Dispatchers
@@ -35,23 +45,24 @@ fun PantAjustes(
 ) {
     val ctx = LocalContext.current
     var tab by remember { mutableIntStateOf(0) }
+    var mostrarGaleriaWidgets by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().background(Paper)) {
         // Cabecera editorial oscura idéntica al resto de apps hermanas
         Column(
             Modifier
                 .fillMaxWidth()
-                .background(Charcoal)
+                .background(BarraOscuraFondo)
                 .statusBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             EnlaceRevista(
                 texto = "← Altair",
-                color = Paper.copy(alpha = 0.8f),
+                color = BarraOscuraTinta.copy(alpha = 0.85f),
                 onClick = onVolver,
             )
-            NombreConPunto("Ajustes", 46.sp, Paper)
+            NombreConPunto("Ajustes", 46.sp, BarraOscuraTinta)
         }
 
         PestanasRevista(
@@ -61,7 +72,21 @@ fun PantAjustes(
 
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding()) {
             when (tab) {
-                0 -> SeccionApariencia()
+                0 -> {
+                    SeccionApariencia()
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Filete(1.dp, Line)
+                        Spacer(Modifier.height(4.dp))
+                        Antetitulo("WIDGETS DE INICIO")
+                        Text(
+                            "Previsualiza los 7 widgets de Altair con los 4 estilos de la familia y fíjalos directo a tu pantalla de inicio.",
+                            fontFamily = Body, fontSize = 12.sp, color = Muted,
+                        )
+                        BotonEditorial("Abrir galería de widgets", flecha = "⊞", primario = false) {
+                            mostrarGaleriaWidgets = true
+                        }
+                    }
+                }
                 1 -> SeccionAlbumesYDrive(
                     onElegirCarpetaRaiz = onElegirCarpetaRaiz,
                     onAnadirCarpetaCache = onAnadirCarpetaCache,
@@ -72,6 +97,10 @@ fun PantAjustes(
             }
             Spacer(Modifier.height(24.dp))
         }
+    }
+
+    if (mostrarGaleriaWidgets) {
+        GaleriaWidgetsDialog(onCerrar = { mostrarGaleriaWidgets = false })
     }
 }
 
@@ -229,11 +258,18 @@ private fun SeccionCuenta() {
 
     val dentro = remember(cambios) { LaFamilia.familia.sesion.dentro }
     val usuarioActual = remember(cambios) { LaFamilia.familia.sesion.usuario }
+    val parejaVer = ParejaAltair.version
+    val parejaUid = remember(parejaVer) { ParejaAltair.uid }
+    val parejaUser = remember(parejaVer) { ParejaAltair.usuario }
 
     var usuario by remember { mutableStateOf("") }
     var contrasena by remember { mutableStateOf("") }
     var mensajeCuenta by remember { mutableStateOf("") }
     var entrando by remember { mutableStateOf(false) }
+
+    var parejaInput by remember { mutableStateOf("") }
+    var parejaEstado by remember { mutableStateOf("") }
+    var vinculandoPareja by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Spacer(Modifier.height(6.dp))
@@ -256,7 +292,10 @@ private fun SeccionCuenta() {
                 fondo = Charcoal,
                 letra = Paper,
             ) {
-                scope.launch(Dispatchers.IO) { runCatching { LaFamilia.sincronizaYa() } }
+                scope.launch(Dispatchers.IO) {
+                    runCatching { LaFamilia.sincronizaYa() }
+                    runCatching { ParejaAltair.refrescar(ctx) }
+                }
             }
             BotonSuave("Salir de la cuenta", peligro = true) {
                 LaFamilia.salir()
@@ -265,6 +304,64 @@ private fun SeccionCuenta() {
                 LaFamilia.avisoSalir("Altair"),
                 fontFamily = Body, fontSize = 12.sp, color = Muted,
             )
+
+            Filete(1.dp, Line, Modifier.padding(top = 6.dp))
+            Antetitulo("ÁLBUMES EN PAREJA (SOLO LECTURA)")
+            if (parejaUid.isNotBlank()) {
+                val albsPareja = remember(cambios, parejaVer) { ParejaAltair.albumesPareja() }
+                Column(
+                    Modifier.fillMaxWidth().background(Crudo).border(1.dp, Line).padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Etiqueta("PAREJA VINCULADA", color = Acento)
+                    Text(parejaUser.ifBlank { parejaUid.take(10) }, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Charcoal)
+                    Text(
+                        "${albsPareja.size} álbumes suyos visibles en tu Portada en modo lectura.",
+                        fontFamily = Body, fontSize = 12.sp, color = Muted,
+                    )
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BotonEditorial("Actualizar", flecha = "↻", primario = false, modifier = Modifier.weight(1f)) {
+                        scope.launch {
+                            vinculandoPareja = true
+                            runCatching { ParejaAltair.refrescar(ctx) }
+                            vinculandoPareja = false
+                        }
+                    }
+                    BotonSuave("Desvincular", modifier = Modifier.weight(1f), peligro = true) {
+                        scope.launch { ParejaAltair.desvincular(ctx) }
+                    }
+                }
+            } else {
+                Text(
+                    "Si ya vinculaste a tu pareja en Polaris aparecerá automáticamente aquí, o introduce su usuario de La Familia:",
+                    fontFamily = Body, fontSize = 12.sp, color = Muted,
+                )
+                CampoRevista("Usuario de tu pareja", parejaInput, "Su usuario de La Familia") { parejaInput = it }
+                BotonEditorial(
+                    texto = if (vinculandoPareja) "Buscando pareja…" else "Ver álbumes de mi pareja",
+                    flecha = "→",
+                    primario = false,
+                    habilitado = !vinculandoPareja && parejaInput.isNotBlank(),
+                ) {
+                    scope.launch {
+                        vinculandoPareja = true
+                        parejaEstado = ""
+                        runCatching { ParejaAltair.vincularPorUsuario(ctx, parejaInput) }
+                            .onSuccess {
+                                parejaInput = ""
+                                parejaEstado = "Vinculado con $it. Si tiene álbumes aparecerán en Portada."
+                            }
+                            .onFailure {
+                                parejaEstado = it.message ?: "No se pudo vincular"
+                            }
+                        vinculandoPareja = false
+                    }
+                }
+            }
+            if (parejaEstado.isNotBlank()) {
+                Text(parejaEstado, fontFamily = Body, fontSize = 12.sp, color = if (parejaEstado.startsWith("Vinculado")) Acento else Peligro)
+            }
         } else {
             Antetitulo("CUENTA DE LA FAMILIA")
             Text(
@@ -289,7 +386,7 @@ private fun SeccionCuenta() {
                 }
             }
             if (mensajeCuenta.isNotBlank()) {
-                Text(mensajeCuenta, fontFamily = Body, fontSize = 12.sp, color = Color(0xFFB43B2A))
+                Text(mensajeCuenta, fontFamily = Body, fontSize = 12.sp, color = Peligro)
             }
         }
 
@@ -312,11 +409,16 @@ private fun SeccionCuenta() {
 private fun SeccionAvanzado() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    val cambios = LaFamilia.cambios
     val versionCache = CacheMiniaturasDrive.version
+    val offVer = OfflineAltair.version
     var statsCache by remember(versionCache) { mutableStateOf(CacheMiniaturasDrive.estadisticas(ctx)) }
+    val statsOffline = remember(offVer) { OfflineAltair.estadisticas(ctx) }
+    val offlineAlbumCount = remember(offVer) { OfflineAltair.albumesOffline(ctx).size }
+    val archivadosCount = remember(cambios) { RepositorioAltair.albumesArchivados().size }
     val versionNombre = remember {
         runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName.orEmpty() }
-            .getOrDefault("0.3.0").ifBlank { "0.3.0" }
+            .getOrDefault("0.6.0").ifBlank { "0.6.0" }
     }
 
     LaunchedEffect(Unit) {
@@ -358,14 +460,22 @@ private fun SeccionAvanzado() {
         }
 
         Filete(1.dp, Line, Modifier.padding(top = 6.dp))
-        Antetitulo("CACHÉ LOCAL DE MINIATURAS")
+        Antetitulo("CACHÉ, OFFLINE Y ARCHIVO")
         val (cuenta, bytes) = statsCache
         val textoTamano = when {
             bytes < 1024L -> "$bytes B"
             bytes < 1024L * 1024L -> "${bytes / 1024} KB"
             else -> "%.1f MB".format(bytes / (1024f * 1024f))
         }
+        val (offCuenta, offBytes) = statsOffline
+        val offTamano = when {
+            offBytes < 1024L -> "$offBytes B"
+            offBytes < 1024L * 1024L -> "${offBytes / 1024} KB"
+            else -> "%.1f MB".format(offBytes / (1024f * 1024f))
+        }
         MagFact("Miniaturas cacheadas", "$cuenta archivos · $textoTamano")
+        MagFact("Sin conexión (HD)", "$offlineAlbumCount álbumes · $offCuenta fotos · $offTamano")
+        MagFact("Álbumes archivados", "$archivadosCount")
         BotonSuave("Vaciar caché de miniaturas", peligro = true) {
             CacheMiniaturasDrive.vaciar(ctx)
             statsCache = CacheMiniaturasDrive.estadisticas(ctx)
@@ -376,5 +486,148 @@ private fun SeccionAvanzado() {
             "Altair · Versión $versionNombre · La Familia",
             fontFamily = Body, fontSize = 12.sp, color = Muted,
         )
+    }
+}
+
+@Composable
+private fun GaleriaWidgetsDialog(onCerrar: () -> Unit) {
+    val ctx = LocalContext.current
+    var estiloSel by remember { mutableStateOf(EstiloWidget.COMO_AHORA) }
+    var previewNoche by remember { mutableStateOf(Modo.oscuro) }
+
+    val fichas = remember {
+        listOf(
+            Triple(WTipo.SOLO_FOTO, "Solo foto", "Una foto protagonista a sangre o enmarcada"),
+            Triple(WTipo.FOTOS_ALBUM, "Fotos del álbum", "Explora las fotos de dentro de tu álbum"),
+            Triple(WTipo.PORTADA, "Portada de álbum", "Paspartú editorial, título y páginas"),
+            Triple(WTipo.ESTANTERIA, "Estantería", "Tus últimos álbumes lado a lado"),
+            Triple(WTipo.RECUERDO, "Recuerdo del día", "Redescubre una foto al día"),
+            Triple(WTipo.MARCA, "Marca transparente", "Logotipo tipográfico sin fondo"),
+            Triple(WTipo.MARCA_PAPEL, "Marca en papel", "Pastilla de marca con fecha y contador"),
+        )
+    }
+
+    Dialog(
+        onDismissRequest = onCerrar,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        Column(Modifier.fillMaxSize().background(Paper)) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(BarraOscuraFondo)
+                    .statusBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                EnlaceRevista("← Ajustes", color = BarraOscuraTinta.copy(alpha = 0.85f), onClick = onCerrar)
+                NombreConPunto("Widgets", 26.sp, BarraOscuraTinta)
+                EnlaceRevista(
+                    texto = if (previewNoche) "Modo claro" else "Modo noche",
+                    color = BarraOscuraAcento,
+                ) { previewNoche = !previewNoche }
+            }
+
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Crudo)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                EstiloWidget.entries.forEach { est ->
+                    val act = estiloSel == est
+                    Box(
+                        Modifier
+                            .background(if (act) AcentoBloque else Paper)
+                            .border(1.dp, if (act) AcentoBloque else Line)
+                            .clickable { estiloSel = est }
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                    ) {
+                        Text(
+                            est.nombre,
+                            fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = 11.sp,
+                            color = if (act) SobreBloque else Charcoal,
+                        )
+                    }
+                }
+            }
+            Filete(1.dp, Line)
+
+            Column(
+                Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                fichas.forEach { (tipo, titulo, desc) ->
+                    val previa by produceState<com.gonzalo.familia.PreviasWidget?>(null, tipo) {
+                        value = runCatching { Widgets.previaParaTipo(ctx, tipo) }.getOrNull()
+                    }
+                    val estiloReal = remember(estiloSel, previa) {
+                        val p = previa
+                        if (p != null && p.transparente && estiloSel !in p.estilos) EstiloWidget.COMO_AHORA else estiloSel
+                    }
+                    val bmp = remember(previa, estiloReal, previewNoche) {
+                        previa?.dibujo?.invoke(estiloReal, previewNoche)
+                    }
+                    Column(
+                        Modifier.fillMaxWidth().background(Crudo).border(1.dp, Line).padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(titulo, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Charcoal)
+                                Text(desc, fontFamily = Body, fontSize = 12.sp, color = Muted)
+                            }
+                            Text(
+                                "+ AÑADIR",
+                                fontFamily = Body, fontWeight = FontWeight.Black, fontSize = 11.sp,
+                                letterSpacing = 0.8.sp, color = SobreAcento,
+                                modifier = Modifier
+                                    .background(Acento)
+                                    .clickable {
+                                        val mgr = AppWidgetManager.getInstance(ctx)
+                                        val provider = ComponentName(ctx, Widgets.claseDe(tipo))
+                                        if (mgr.isRequestPinAppWidgetSupported) {
+                                            mgr.requestPinAppWidget(provider, null, null)
+                                        } else {
+                                            Avisos.di("Mantén pulsado el escritorio para añadir el widget")
+                                        }
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                            )
+                        }
+                        if (bmp != null) {
+                            val ratio = (previa?.ancho ?: 240f) / (previa?.alto ?: 160f).coerceAtLeast(1f)
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .background(if (previewNoche) Color(0xFF101815) else Sand)
+                                    .padding(14.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Image(
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = titulo,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .fillMaxWidth(if (ratio < 1.3f) 0.72f else 1f)
+                                        .aspectRatio(ratio.coerceIn(0.6f, 4.5f)),
+                                )
+                            }
+                        } else {
+                            Box(Modifier.fillMaxWidth().height(90.dp).background(Sand), contentAlignment = Alignment.Center) {
+                                Text("Preparando vista previa…", fontFamily = Body, fontSize = 12.sp, color = Muted)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

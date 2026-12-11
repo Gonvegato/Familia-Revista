@@ -45,15 +45,15 @@ fun PantExportarPdf(
         Row(
             Modifier
                 .fillMaxWidth()
-                .background(Charcoal)
+                .background(BarraOscuraFondo)
                 .statusBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            EnlaceRevista("← Volver", color = Paper.copy(alpha = 0.85f), onClick = onVolver)
-            NombreConPunto("Exportar PDF", 22.sp, Paper)
-            Etiqueta("${paginas.size} PÁGS", color = AcentoCabecera)
+            EnlaceRevista("← Volver", color = BarraOscuraTinta.copy(alpha = 0.85f), onClick = onVolver)
+            NombreConPunto("Exportar PDF", 22.sp, BarraOscuraTinta)
+            Etiqueta("${paginas.size} PÁGS", color = BarraOscuraAcento)
         }
 
         if (album == null) {
@@ -120,6 +120,7 @@ fun PantExportarPdf(
                             )
                         }.onSuccess {
                             resultado = it
+                            MauAltair.pdfListo(album.titulo)
                         }.onFailure {
                             error = it.message ?: "Error al generar el PDF"
                         }
@@ -129,7 +130,7 @@ fun PantExportarPdf(
             )
 
             if (error.isNotBlank()) {
-                Text(error, fontFamily = Body, fontSize = 12.sp, color = Color(0xFFB43B2A))
+                Text(error, fontFamily = Body, fontSize = 12.sp, color = Peligro)
             }
 
             resultado?.let { res ->

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="250dp"
+    android:height="110dp"
+    android:viewportWidth="250"
+    android:viewportHeight="110">
+    <path
+        android:fillColor="#F4EBD6"
+        android:pathData="M12,0 L238,0 A12,12 0 0,1 250,12 L250,98 A12,12 0 0,1 238,110 L12,110 A12,12 0 0,1 0,98 L0,12 A12,12 0 0,1 12,0 Z" />
+    <path android:fillColor="#2D7A62" android:pathData="M14,10 L76,10 L76,16 L14,16 Z" />
+    <path android:fillColor="#5D7066" android:pathData="M192,10 L236,10 L236,16 L192,16 Z" />
+    <path android:fillColor="#D0DDD4" android:pathData="M14,22 L236,22 L236,23.5 L14,23.5 Z" />
+    <!-- Foto cuadrada recuerdo a la izquierda -->
+    <path android:fillColor="#2D7A62" android:pathData="M18,30 L84,30 A5,5 0 0,1 89,35 L89,93 A5,5 0 0,1 84,98 L18,98 A5,5 0 0,1 13,93 L13,35 A5,5 0 0,1 18,30 Z" />
+    <path android:fillColor="#E9C265" android:pathData="M72,46 m-7,0 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0" />
+    <path android:fillColor="#16231D" android:pathData="M13,74 L46,56 L89,78 L89,98 L13,98 Z" />
+    <!-- Titular y fecha derecha -->
+    <path android:fillColor="#16231D" android:pathData="M102,38 L224,38 L224,49 L102,49 Z" />
+    <path android:fillColor="#16231D" android:pathData="M102,55 L190,55 L190,65 L102,65 Z" />
+    <path android:fillColor="#5D7066" android:pathData="M102,84 L176,84 L176,91 L102,91 Z" />
+</vector>
