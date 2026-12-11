@@ -50,6 +50,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.gonzalo.familia.LaFamilia
@@ -135,6 +137,9 @@ fun PantEditor(
     var categoriaAsset by remember { mutableStateOf(CategoriaAsset.ILUSTRADOS) }
     var mostrarCrearSticker by remember { mutableStateOf(false) }
     var mostrarDrivePicker by remember { mutableStateOf(false) }
+    var mostrarDriveAnadirMas by remember { mutableStateOf(false) }
+    var mostrarAutoMaquetar by remember { mutableStateOf(false) }
+    var callbackCarpetaAuto by remember { mutableStateOf<((String, String) -> Unit)?>(null) }
     var mostrarGestorPaginas by remember { mutableStateOf(false) }
 
     var nuevoTexto by remember { mutableStateOf("") }
@@ -241,6 +246,42 @@ fun PantEditor(
         }
     }
 
+    fun insertaCapaEnHueco(slot: Int, capaOrigen: CapaFoto) {
+        val pObjetivo = paginaActual ?: return
+        val capaNueva = capaOrigen.copy(
+            id = "f_" + java.util.UUID.randomUUID().toString().replace("-", "").take(10),
+            hueco = slot,
+            x = -1f,
+            y = -1f,
+        )
+        val sinHueco = pObjetivo.fotos.filterNot { it.hueco == slot && it.x < 0f }
+        val actualizada = pObjetivo.copy(fotos = sinHueco + capaNueva)
+        guardar(actualizada)
+        val totalHuecos = actualizada.disposicion.huecos.size.coerceAtLeast(1)
+        huecoObjetivo = (slot + 1) % totalHuecos
+        if (capaNueva.driveId.isNotBlank() && capaNueva.rutaLocal.isBlank()) {
+            scope.launch {
+                val cached = DriveAltair.descargaFotoCache(ctx, capaNueva.driveId, capaNueva.miniaturaUrl)
+                if (cached != null) {
+                    val meta = withContext(Dispatchers.IO) { leerMetadatosExif(cached) }
+                    val latest = paginasOptimizadas[actualizada.id] ?: RepositorioAltair.pagina(actualizada.id) ?: actualizada
+                    val conLocal = latest.copy(fotos = latest.fotos.map {
+                        if (it.id == capaNueva.id) {
+                            it.copy(
+                                rutaLocal = cached.absolutePath,
+                                fechaExifMs = if (meta.fechaMs > 0L) meta.fechaMs else it.fechaExifMs,
+                                tieneGps = meta.tieneGps,
+                                lat = meta.lat,
+                                lon = meta.lon,
+                            )
+                        } else it
+                    })
+                    guardar(conLocal, registrarUndo = false)
+                }
+            }
+        }
+    }
+
     val pickerGaleria = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         val p = paginaActual ?: return@rememberLauncherForActivityResult
         val a = album ?: return@rememberLauncherForActivityResult
@@ -249,14 +290,26 @@ fun PantEditor(
             var actual = p
             var slot = huecoObjetivo
             val numHuecos = actual.disposicion.huecos.size.coerceAtLeast(1)
+            val nuevasBandeja = ArrayList<CapaFoto>(uris.size)
             for (uri in uris) {
                 val capa = DriveAltair.importarYSubirFotoMovil(ctx, uri, a).copy(hueco = slot)
+                nuevasBandeja += capa
                 val sinHueco = actual.fotos.filterNot { it.hueco == slot && it.x < 0f }
                 actual = actual.copy(fotos = sinHueco + capa)
                 guardar(actual)
                 slot = (slot + 1) % numHuecos
             }
+            RepositorioAltair.anadirFotosABandeja(a.id, nuevasBandeja)
             huecoObjetivo = slot
+        }
+    }
+
+    val pickerAnadirMasMovil = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        val a = album ?: return@rememberLauncherForActivityResult
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        scope.launch {
+            val nuevas = uris.map { uri -> DriveAltair.importarYSubirFotoMovil(ctx, uri, a) }
+            RepositorioAltair.anadirFotosABandeja(a.id, nuevas)
         }
     }
 
@@ -1060,11 +1113,26 @@ fun PantEditor(
                             }
 
                             PanelEditor.FOTOS -> {
+                                val usadas = remember(paginas) {
+                                    paginas.flatMap { it.fotos }.map { f ->
+                                        if (f.driveId.isNotBlank()) "gd:${f.driveId}" else "loc:${f.rutaLocal}"
+                                    }.toSet()
+                                }
                                 PanelFotosRapidas(
+                                    album = album,
+                                    fotosUsadasClaves = usadas,
                                     tokenDrive = tokenDrive,
+                                    onElegirCapaBandeja = { capa -> insertaCapaEnHueco(huecoObjetivo, capa) },
+                                    onAnadirMasDrive = { mostrarDriveAnadirMas = true },
+                                    onAnadirMasMovil = { pickerAnadirMasMovil.launch("image/*") },
+                                    onAutoMaquetar = { mostrarAutoMaquetar = true },
                                     onElegirMovil = { pickerGaleria.launch("image/*") },
                                     onExplorarTodoDrive = { mostrarDrivePicker = true },
                                     onElegirArchivoDrive = { arch ->
+                                        RepositorioAltair.anadirFotosABandeja(
+                                            album.id,
+                                            listOf(CapaFoto(driveId = arch.id, nombreArchivo = arch.nombre, miniaturaUrl = arch.miniatura)),
+                                        )
                                         insertaFotoDriveEnHueco(huecoObjetivo, arch.id, arch.nombre, arch.miniatura)
                                     },
                                 )
@@ -1279,8 +1347,27 @@ fun PantEditor(
                 onVolver = { mostrarDrivePicker = false },
                 onElegirFoto = { driveId, nombre, miniaturaUrl ->
                     mostrarDrivePicker = false
+                    RepositorioAltair.anadirFotosABandeja(
+                        album.id,
+                        listOf(CapaFoto(driveId = driveId, nombreArchivo = nombre, miniaturaUrl = miniaturaUrl)),
+                    )
                     insertaFotoDriveEnHueco(huecoObjetivo, driveId, nombre, miniaturaUrl)
                 },
+            )
+        }
+
+        // Añadir más fotos a la bandeja del álbum (multiselección de Drive)
+        if (mostrarDriveAnadirMas) {
+            PantDrive(
+                onVolver = { mostrarDriveAnadirMas = false },
+                onElegirMultiplesFotos = { lista ->
+                    mostrarDriveAnadirMas = false
+                    val nuevas = lista.map { arch ->
+                        CapaFoto(driveId = arch.id, nombreArchivo = arch.nombre, miniaturaUrl = arch.miniatura)
+                    }
+                    RepositorioAltair.anadirFotosABandeja(album.id, nuevas)
+                },
+                tituloPersonalizado = "Añadir más fotos",
             )
         }
     }
@@ -1330,11 +1417,52 @@ fun PantEditor(
             onCerrar = { editarRutaAbierto = false },
         )
     }
+
+    if (mostrarAutoMaquetar) {
+        DialogoBorradorMagico(
+            album = album,
+            onElegirCarpetaDrive = { cb -> callbackCarpetaAuto = cb },
+            onCompletado = { primeraId ->
+                mostrarAutoMaquetar = false
+                panelAbierto = PanelEditor.NINGUNO
+                revLocal++
+                scope.launch {
+                    yield()
+                    val idx = RepositorioAltair.paginasDe(album.id).indexOfFirst { it.id == primeraId }
+                    if (idx >= 0) pagerState.animateScrollToPage(idx)
+                }
+            },
+            onCerrar = { mostrarAutoMaquetar = false },
+        )
+    }
+
+    if (callbackCarpetaAuto != null) {
+        Dialog(
+            onDismissRequest = { callbackCarpetaAuto = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            PantDrive(
+                onVolver = { callbackCarpetaAuto = null },
+                onElegirCarpeta = { id, nombre, _ ->
+                    val cb = callbackCarpetaAuto
+                    callbackCarpetaAuto = null
+                    cb?.invoke(id, nombre)
+                },
+                tituloPersonalizado = "Carpeta para auto-álbum",
+            )
+        }
+    }
 }
 
 @Composable
 private fun PanelFotosRapidas(
+    album: Album,
+    fotosUsadasClaves: Set<String>,
     tokenDrive: String,
+    onElegirCapaBandeja: (CapaFoto) -> Unit,
+    onAnadirMasDrive: () -> Unit,
+    onAnadirMasMovil: () -> Unit,
+    onAutoMaquetar: () -> Unit,
     onElegirMovil: () -> Unit,
     onExplorarTodoDrive: () -> Unit,
     onElegirArchivoDrive: (GoogleDrive.Archivo) -> Unit,
@@ -1344,6 +1472,9 @@ private fun PanelFotosRapidas(
     val cambios = LaFamilia.cambios
     val versionCache = CacheMiniaturasDrive.version
     val conectado = DriveAltair.disponible(ctx)
+
+    // 0 = Fotos elegidas del álbum (bandeja), 1 = Carpetas de Drive
+    var pestana by remember(album.id) { mutableIntStateOf(if (album.fotosBandeja.isNotEmpty()) 0 else 1) }
 
     val raizId = remember(cambios) { RepositorioAltair.carpetaRaizDriveId() }
     val raizNombre = remember(cambios) { RepositorioAltair.carpetaRaizDriveNombre().substringAfterLast('/') }
@@ -1361,9 +1492,8 @@ private fun PanelFotosRapidas(
     var fotos by remember { mutableStateOf<List<GoogleDrive.Archivo>>(emptyList()) }
     var cargando by remember { mutableStateOf(false) }
 
-    LaunchedEffect(carpetaSelId, conectado) {
-        if (carpetaSelId.isBlank()) {
-            fotos = emptyList()
+    LaunchedEffect(pestana, carpetaSelId, conectado) {
+        if (pestana != 1 || carpetaSelId.isBlank()) {
             return@LaunchedEffect
         }
         val idxLocal = CacheMiniaturasDrive.leeIndiceCache(ctx, carpetaSelId)
@@ -1392,63 +1522,150 @@ private fun PanelFotosRapidas(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BotonAccionFoto("Galería del móvil ↑", destacado = true, modifier = Modifier.weight(1f), onClick = onElegirMovil)
-            BotonAccionFoto("Explorar todo Drive →", modifier = Modifier.weight(1f), onClick = onExplorarTodoDrive)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            BotonAccionFoto(
+                "+ Añadir más",
+                destacado = true,
+                modifier = Modifier.weight(1.05f),
+                onClick = { if (conectado) onAnadirMasDrive() else onAnadirMasMovil() },
+            )
+            BotonAccionFoto(
+                "+ Móvil ↑",
+                modifier = Modifier.weight(0.9f),
+                onClick = if (pestana == 0) onAnadirMasMovil else onElegirMovil,
+            )
+            BotonAccionFoto(
+                "✦ Auto-álbum",
+                modifier = Modifier.weight(1.05f),
+                onClick = onAutoMaquetar,
+            )
         }
 
-        if (carpetasOpciones.isNotEmpty()) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(carpetasOpciones, key = { it.first }) { (id, nombre) ->
-                    ChipEditor(nombre, activo = carpetaSelId == id) { carpetaSelId = id }
-                }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ChipEditor("Del álbum (${album.fotosBandeja.size})", activo = pestana == 0) { pestana = 0 }
+            ChipEditor("Drive", activo = pestana == 1) { pestana = 1 }
+            if (conectado) {
+                ChipEditor("Explorar todo →", activo = false, onClick = onExplorarTodoDrive)
             }
         }
 
-        if (!conectado) {
-            Text(
-                "Conecta Google Drive en Polaris → Ajustes para ver tus fotos de Drive aquí.",
-                fontFamily = Body, fontSize = 12.sp, color = Muted,
-            )
-        } else if (cargando && fotos.isEmpty()) {
-            Text("Cargando miniaturas de Drive…", fontFamily = Body, fontSize = 12.sp, color = Muted)
-        } else if (fotos.isEmpty()) {
-            Text(
-                "Sin fotos cacheadas en esta carpeta. Toca «Explorar todo Drive» o añade carpetas en Ajustes.",
-                fontFamily = Body, fontSize = 12.sp, color = Muted,
-            )
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(4),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.heightIn(max = 170.dp),
-            ) {
-                items(fotos, key = { it.id }) { foto ->
-                    val localThumb = remember(foto.id, versionCache) { CacheMiniaturasDrive.miniaturaLocal(ctx, foto.id) }
-                    val urlThumb = remember(foto.id, foto.miniatura) { DriveAltair.urlMiniatura(ctx, foto, 360) }
-                    val req = remember(localThumb, urlThumb, tokenDrive) {
-                        if (localThumb != null) {
-                            ImageRequest.Builder(ctx).data(localThumb).crossfade(false).build()
-                        } else {
-                            ImageRequest.Builder(ctx).data(urlThumb).apply {
-                                if (tokenDrive.isNotBlank()) addHeader("Authorization", "Bearer $tokenDrive")
-                            }.crossfade(true).build()
+        if (pestana == 0) {
+            if (album.fotosBandeja.isEmpty()) {
+                Text(
+                    "Todavía no hay fotos en la bandeja de este álbum. Toca «+ Añadir más» o «+ Móvil ↑» para cargar fotos.",
+                    fontFamily = Body, fontSize = 12.sp, color = Muted,
+                )
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(4),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.heightIn(max = 165.dp),
+                ) {
+                    items(album.fotosBandeja, key = { it.id }) { capa ->
+                        val clave = if (capa.driveId.isNotBlank()) "gd:${capa.driveId}" else "loc:${capa.rutaLocal}"
+                        val yaUsada = clave in fotosUsadasClaves
+                        val localFile = remember(capa.id, capa.rutaLocal, capa.driveId, versionCache) {
+                            DriveAltair.archivoLocalSiExiste(ctx, capa)
+                                ?: capa.driveId.takeIf { it.isNotBlank() }?.let { CacheMiniaturasDrive.miniaturaLocal(ctx, it) }
+                        }
+                        val req = remember(localFile, capa.miniaturaUrl, capa.driveId, tokenDrive) {
+                            if (localFile != null) {
+                                ImageRequest.Builder(ctx).data(localFile).crossfade(false).build()
+                            } else {
+                                val url = capa.miniaturaUrl.ifBlank {
+                                    if (capa.driveId.isNotBlank()) {
+                                        DriveAltair.urlMiniatura(ctx, GoogleDrive.Archivo(capa.driveId, capa.nombreArchivo, false), 360)
+                                    } else ""
+                                }
+                                ImageRequest.Builder(ctx).data(url).apply {
+                                    if (tokenDrive.isNotBlank()) addHeader("Authorization", "Bearer $tokenDrive")
+                                }.crossfade(true).build()
+                            }
+                        }
+                        Box(
+                            Modifier
+                                .aspectRatio(1f)
+                                .background(Paper)
+                                .border(if (yaUsada) 2.dp else 1.dp, if (yaUsada) Acento else Line)
+                                .clickable { onElegirCapaBandeja(capa) }
+                        ) {
+                            AsyncImage(
+                                model = req,
+                                contentDescription = capa.nombreArchivo,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            if (yaUsada) {
+                                Box(
+                                    Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(3.dp)
+                                        .size(16.dp)
+                                        .background(Acento),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text("✓", fontSize = 9.sp, fontWeight = FontWeight.Black, color = SobreAcento)
+                                }
+                            }
                         }
                     }
-                    Box(
-                        Modifier
-                            .aspectRatio(1f)
-                            .background(Paper)
-                            .border(1.dp, Line)
-                            .clickable { onElegirArchivoDrive(foto) }
-                    ) {
-                        AsyncImage(
-                            model = req,
-                            contentDescription = foto.nombre,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                }
+            }
+        } else {
+            if (carpetasOpciones.isNotEmpty()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(carpetasOpciones, key = { it.first }) { (id, nombre) ->
+                        ChipEditor(nombre, activo = carpetaSelId == id) { carpetaSelId = id }
+                    }
+                }
+            }
+
+            if (!conectado) {
+                Text(
+                    "Conecta Google Drive en Polaris → Ajustes para ver tus fotos de Drive aquí.",
+                    fontFamily = Body, fontSize = 12.sp, color = Muted,
+                )
+            } else if (cargando && fotos.isEmpty()) {
+                Text("Cargando miniaturas de Drive…", fontFamily = Body, fontSize = 12.sp, color = Muted)
+            } else if (fotos.isEmpty()) {
+                Text(
+                    "Sin fotos cacheadas en esta carpeta. Toca «Explorar todo →» o añade carpetas en Ajustes.",
+                    fontFamily = Body, fontSize = 12.sp, color = Muted,
+                )
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(4),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.heightIn(max = 155.dp),
+                ) {
+                    items(fotos, key = { it.id }) { foto ->
+                        val localThumb = remember(foto.id, versionCache) { CacheMiniaturasDrive.miniaturaLocal(ctx, foto.id) }
+                        val urlThumb = remember(foto.id, foto.miniatura) { DriveAltair.urlMiniatura(ctx, foto, 360) }
+                        val req = remember(localThumb, urlThumb, tokenDrive) {
+                            if (localThumb != null) {
+                                ImageRequest.Builder(ctx).data(localThumb).crossfade(false).build()
+                            } else {
+                                ImageRequest.Builder(ctx).data(urlThumb).apply {
+                                    if (tokenDrive.isNotBlank()) addHeader("Authorization", "Bearer $tokenDrive")
+                                }.crossfade(true).build()
+                            }
+                        }
+                        Box(
+                            Modifier
+                                .aspectRatio(1f)
+                                .background(Paper)
+                                .border(1.dp, Line)
+                                .clickable { onElegirArchivoDrive(foto) }
+                        ) {
+                            AsyncImage(
+                                model = req,
+                                contentDescription = foto.nombre,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                     }
                 }
             }

@@ -887,6 +887,7 @@ data class Album(
     val carpetaDriveId: String = "",
     val carpetaDriveRuta: String = "",
     val filtroAlbum: FiltroFoto = FiltroFoto.ORIGINAL,
+    val fotosBandeja: List<CapaFoto> = emptyList(),
     val creadoEn: Long = System.currentTimeMillis(),
     val actualizadoEn: Long = System.currentTimeMillis(),
     val archivado: Boolean = false,
@@ -906,33 +907,39 @@ data class Album(
         "dirGd" to carpetaDriveId,
         "dirRuta" to carpetaDriveRuta,
         "filtro" to filtroAlbum.id,
+        "bandeja" to Json.escribe(fotosBandeja.map { it.aMapa() }),
         "creado" to creadoEn,
         "act" to actualizadoEn,
         "arch" to archivado,
     )
 
     companion object {
-        fun desdeCamposCuenta(id: String, m: Map<String, Any?>) = Album(
-            id = id,
-            titulo = m["titulo"].comoTexto().ifBlank { "Sin título" },
-            subtitulo = m["sub"].comoTexto(),
-            lugar = m["lugar"].comoTexto(),
-            fechaTexto = m["fecha"].comoTexto(),
-            tipo = TipoAlbum.de(m["tipo"].comoTexto()),
-            formato = FormatoAlbum.de(m["formato"].comoTexto()),
-            portadaDriveId = m["portadaGd"].comoTexto(),
-            portadaLocal = m["portadaLoc"].comoTexto(),
-            encuadrePortada = EncuadreFoto(
-                zoom = ((m["pz"] as? Number)?.toFloat() ?: 1f).coerceIn(EncuadreFoto.ZOOM_MIN, EncuadreFoto.ZOOM_MAX),
-                cx = ((m["pcx"] as? Number)?.toFloat() ?: 0.5f).coerceIn(0f, 1f),
-                cy = ((m["pcy"] as? Number)?.toFloat() ?: 0.5f).coerceIn(0f, 1f),
-            ),
-            carpetaDriveId = m["dirGd"].comoTexto(),
-            carpetaDriveRuta = m["dirRuta"].comoTexto(),
-            filtroAlbum = FiltroFoto.de(m["filtro"].comoTexto()),
-            creadoEn = m["creado"].comoLong(),
-            actualizadoEn = m["act"].comoLong(),
-            archivado = m["arch"].comoBool(),
-        )
+        fun desdeCamposCuenta(id: String, m: Map<String, Any?>): Album {
+            val bandejaList = runCatching { Json.lee(m["bandeja"].comoTexto()) }.getOrNull().comoLista()
+                .map { CapaFoto.desdeMapa(it.comoMapa()) }
+            return Album(
+                id = id,
+                titulo = m["titulo"].comoTexto().ifBlank { "Sin título" },
+                subtitulo = m["sub"].comoTexto(),
+                lugar = m["lugar"].comoTexto(),
+                fechaTexto = m["fecha"].comoTexto(),
+                tipo = TipoAlbum.de(m["tipo"].comoTexto()),
+                formato = FormatoAlbum.de(m["formato"].comoTexto()),
+                portadaDriveId = m["portadaGd"].comoTexto(),
+                portadaLocal = m["portadaLoc"].comoTexto(),
+                encuadrePortada = EncuadreFoto(
+                    zoom = ((m["pz"] as? Number)?.toFloat() ?: 1f).coerceIn(EncuadreFoto.ZOOM_MIN, EncuadreFoto.ZOOM_MAX),
+                    cx = ((m["pcx"] as? Number)?.toFloat() ?: 0.5f).coerceIn(0f, 1f),
+                    cy = ((m["pcy"] as? Number)?.toFloat() ?: 0.5f).coerceIn(0f, 1f),
+                ),
+                carpetaDriveId = m["dirGd"].comoTexto(),
+                carpetaDriveRuta = m["dirRuta"].comoTexto(),
+                filtroAlbum = FiltroFoto.de(m["filtro"].comoTexto()),
+                fotosBandeja = bandejaList,
+                creadoEn = m["creado"].comoLong(),
+                actualizadoEn = m["act"].comoLong(),
+                archivado = m["arch"].comoBool(),
+            )
+        }
     }
 }

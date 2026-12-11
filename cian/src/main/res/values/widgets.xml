@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Con el tema «como el sistema», el widget lleva los dos dibujos y se ve el que toca (0 visible, 2 oculto) -->
+    <integer name="w_dia">0</integer>
+    <integer name="w_noche">2</integer>
+    <string name="w_fotos_album">Fotos del álbum</string>
+    <string name="w_fotos_album_d">Ve y recorre directamente las fotos de dentro de un álbum desde tu escritorio, con flechas y rejilla en grande.</string>
+    <string name="w_portada_album">Portada de álbum</string>
+    <string name="w_portada_album_d">La portada editorial de un álbum elegido o del último que editaste. Un toque y lo abres.</string>
+    <string name="w_estanteria">Mis álbumes</string>
+    <string name="w_estanteria_d">Tus álbumes recientes en fila o rejilla, con sus portadas. Toca cualquiera para abrirlo.</string>
+    <string name="w_recuerdo">Recuerdo del día</string>
+    <string name="w_recuerdo_d">Una foto de tus álbumes con su lugar y fecha. Toca «Otro» para saltar a otro recuerdo.</string>
+    <string name="w_marca">ALTAIR</string>
+    <string name="w_marca_d">La cabecera de Altair, sola sobre tu fondo de pantalla. Un toque y entras en tus álbumes.</string>
+    <string name="w_marcapapel">ALTAIR en papel</string>
+    <string name="w_marcapapel_d">La cabecera de Altair en su papel con la fecha y tus álbumes. Un toque y entras.</string>
+</resources>

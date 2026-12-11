@@ -108,6 +108,7 @@ fun PantPrincipal(
     val ancho = minOf(LocalConfiguration.current.screenWidthDp, 1080)
     val fechaHoy = remember { SimpleDateFormat("dd.MM.yy", Locale("es", "ES")).format(Date()) }
 
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(t.papel).nestedScroll(conexion)) {
         // ---- Cabecera Dirección C exacta (idéntica a Lyra / Orion / Sirius)
         Column(Modifier.fillMaxWidth().background(t.cabeceraFondo).statusBarsPadding().padding(horizontal = 20.dp)) {
@@ -226,15 +227,15 @@ fun PantPrincipal(
         }
     }
 
-    if (mostrarCrear) {
-        DialogoNuevoAlbum(
-            onCerrar = { mostrarCrear = false },
-            onCrear = { titulo, lugar, fecha, tipo, formato ->
-                val nuevo = RepositorioAltair.creaAlbum(titulo, lugar, fecha, tipo, formato)
-                mostrarCrear = false
-                onEditarAlbum(nuevo.id)
-            },
-        )
+        if (mostrarCrear) {
+            CrearAlbumWizard(
+                onCerrar = { mostrarCrear = false },
+                onCreado = { albumId ->
+                    mostrarCrear = false
+                    onEditarAlbum(albumId)
+                },
+            )
+        }
     }
 }
 

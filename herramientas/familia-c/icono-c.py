@@ -9,7 +9,7 @@ PAPEL, NEGRO = "#F8F0D4", "#000000"
 # La familia (noviembre de 2026): papel y negro para todas; a cada una la distingue su acento. De noche, papel y negro al revés.
 ACENTOS = {"lyra": ("#B0791E", "LIBROS"), "orion": ("#7A8A3A", "JUEGOS"), "nova": ("#5A7896", "ESCRITOS"),
            "polaris": ("#8E5A78", "DIARIO"), "sirius": ("#B56576", "CINE"), "pulsar": ("#5D1414", "FÚTBOL"),
-           "eclipse": ("#2F6B63", "ENFOQUE"), "vega": ("#B0661F", "WIDGETS")}
+           "eclipse": ("#2F6B63", "ENFOQUE"), "vega": ("#B0661F", "WIDGETS"), "altair": ("#2D7A62", "ÁLBUMES")}
 NOCHE = "--noche" in sys.argv
 if NOCHE: sys.argv.remove("--noche")
 APPS = {a: ((NEGRO, PAPEL) if NOCHE else (PAPEL, NEGRO)) + (ac, que) for a, (ac, que) in ACENTOS.items()}  # nombre: (fondo, texto, acento, lo que hace)
@@ -63,7 +63,7 @@ def capas(app):
         return im
     return bg, delante(), delante(True)
 
-NOMBRES = {"lyra": "LYRA", "orion": "ORION", "nova": "NOVA", "polaris": "POLARIS", "sirius": "SIRIUS", "pulsar": "PULSAR"}
+NOMBRES = {"lyra": "LYRA", "orion": "ORION", "nova": "NOVA", "polaris": "POLARIS", "sirius": "SIRIUS", "pulsar": "PULSAR", "altair": "ALTAIR"}
 def banner(app, w=640, h=360):
     """El cartel de la tele (Android TV): el nombre con su punto sobre el fondo y la franja del acento con lo que hace, como el icono."""
     fondo, tinta, acento, que = APPS[app]

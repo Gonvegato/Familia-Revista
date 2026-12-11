@@ -244,6 +244,68 @@ private fun persistePaginasBorrador(
     return paginasFinales
 }
 
+suspend fun generarBorradorDesdeCapas(
+    ctx: Context,
+    album: Album,
+    capas: List<CapaFoto>,
+    reemplazarVacias: Boolean = true,
+    fondo: FondoPapel = FondoPapel.LINO,
+    filtroElegido: FiltroFoto = album.filtroAlbum,
+    onProgreso: (String) -> Unit = {},
+): List<PaginaAlbum> = withContext(Dispatchers.IO) {
+    if (capas.isEmpty()) return@withContext emptyList()
+    val token = DriveAltair.tokenValido(ctx)
+    val candidatas = ArrayList<FotoCandidataBorrador>(capas.size)
+    capas.take(48).forEachIndexed { idx, capaBase ->
+        withContext(Dispatchers.Main) { onProgreso("Analizando foto ${idx + 1} de ${capas.size}…") }
+        val local = DriveAltair.archivoLocalSiExiste(ctx, capaBase)
+            ?: capaBase.driveId.takeIf { it.isNotBlank() }?.let { gdId ->
+                CacheMiniaturasDrive.miniaturaLocal(ctx, gdId)
+                    ?: if (token.isNotBlank()) {
+                        CacheMiniaturasDrive.cachearMiniatura(
+                            ctx,
+                            com.gonzalo.familia.nucleo.GoogleDrive.Archivo(
+                                id = gdId,
+                                nombre = capaBase.nombreArchivo.ifBlank { "foto.jpg" },
+                                carpeta = false,
+                                miniatura = capaBase.miniaturaUrl,
+                            ),
+                            token,
+                        )
+                    } else null
+            }
+        val meta = local?.let { leerMetadatosExif(it) } ?: MetadatosExifFoto()
+        val capaFinal = capaBase.copy(
+            fechaExifMs = if (capaBase.fechaExifMs > 0L) capaBase.fechaExifMs else meta.fechaMs,
+            tieneGps = capaBase.tieneGps || meta.tieneGps,
+            lat = if (capaBase.tieneGps) capaBase.lat else meta.lat,
+            lon = if (capaBase.tieneGps) capaBase.lon else meta.lon,
+        )
+        candidatas += FotoCandidataBorrador(
+            capa = capaFinal,
+            fechaMs = capaFinal.fechaExifMs,
+            ancho = meta.ancho.takeIf { it > 0 } ?: 4,
+            alto = meta.alto.takeIf { it > 0 } ?: 3,
+        )
+    }
+    withContext(Dispatchers.Main) { onProgreso("Maquetando páginas automáticamente…") }
+    val existenConContenido = RepositorioAltair.paginasDe(album.id)
+        .any { it.fotos.isNotEmpty() || it.decoraciones.isNotEmpty() || it.textos.isNotEmpty() }
+    val ordenInicial = if (reemplazarVacias && !existenConContenido) 0 else RepositorioAltair.paginasDe(album.id).size
+    val construidas = construirPaginasBorrador(
+        albumId = album.id,
+        tituloAlbum = album.titulo,
+        lugarAlbum = album.lugar,
+        candidatas = candidatas,
+        ordenInicial = ordenInicial,
+        fondo = fondo,
+        marco = RepositorioAltair.marcoDefecto(),
+    )
+    withContext(Dispatchers.Main) {
+        persistePaginasBorrador(album, construidas, reemplazarVacias, filtroElegido)
+    }
+}
+
 suspend fun generarBorradorDesdeDrive(
     ctx: Context,
     album: Album,
@@ -471,6 +533,35 @@ fun DialogoBorradorMagico(
                 if (trabajando) {
                     Text(progreso.ifBlank { "Maquetando…" }, fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Acento)
                 } else {
+                    if (album.fotosBandeja.isNotEmpty()) {
+                        BotonC(
+                            texto = "✦ Hacer álbum con tus ${album.fotosBandeja.size} fotos",
+                            flecha = "→",
+                            fondo = AcentoBloque,
+                            letra = SobreBloque,
+                        ) {
+                            scope.launch {
+                                trabajando = true; error = ""; progreso = "Preparando…"
+                                runCatching {
+                                    generarBorradorDesdeCapas(
+                                        ctx = ctx,
+                                        album = album,
+                                        capas = album.fotosBandeja,
+                                        reemplazarVacias = reemplazarVacias,
+                                        fondo = fondoElegido,
+                                        filtroElegido = filtroElegido,
+                                    ) { progreso = it }
+                                }.onSuccess { generadas ->
+                                    trabajando = false
+                                    if (generadas.isNotEmpty()) onCompletado(generadas.first().id)
+                                    else error = "No se generaron páginas nuevas."
+                                }.onFailure {
+                                    trabajando = false
+                                    error = it.message ?: "Error al crear el álbum automáticamente"
+                                }
+                            }
+                        }
+                    }
                     if (conectado) {
                         val atajos = buildList {
                             carpetasCache.forEach { add(it.id to it.nombre) }

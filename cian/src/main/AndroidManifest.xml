@@ -58,5 +58,40 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!-- Configuración de widgets (los 4 estilos de La Familia + elegir álbum) -->
+        <activity
+            android:name=".ConfigWidgetActivity"
+            android:exported="true"
+            android:theme="@style/Cian">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <receiver android:name=".WFotosAlbum" android:label="@string/w_fotos_album" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_fotos_album" />
+        </receiver>
+        <receiver android:name=".WPortadaAlbum" android:label="@string/w_portada_album" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_portada_album" />
+        </receiver>
+        <receiver android:name=".WEstanteria" android:label="@string/w_estanteria" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_estanteria" />
+        </receiver>
+        <receiver android:name=".WRecuerdo" android:label="@string/w_recuerdo" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_recuerdo" />
+        </receiver>
+        <receiver android:name=".WMarca" android:label="@string/w_marca" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_marca" />
+        </receiver>
+        <receiver android:name=".WMarcaPapel" android:label="@string/w_marcapapel" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_marcapapel" />
+        </receiver>
     </application>
 </manifest>

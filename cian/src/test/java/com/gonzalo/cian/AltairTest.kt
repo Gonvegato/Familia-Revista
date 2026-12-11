@@ -297,4 +297,28 @@ class AltairTest {
         assertNotNull("Se esperaba página de mapa automática", mapa)
         assertTrue(mapa!!.paradasRuta.size >= 3)
     }
+
+    @Test
+    fun albumBandejaYWidgetFotosDeduplicanCorrectamente() {
+        val f1 = CapaFoto(id = "f1", driveId = "gd_10", nombreArchivo = "a.jpg")
+        val f2 = CapaFoto(id = "f2", driveId = "gd_20", nombreArchivo = "b.jpg")
+        val album = Album(
+            id = "alb_bandeja",
+            titulo = "Lisboa",
+            fotosBandeja = listOf(f1, f2),
+        )
+        val rest = Album.desdeCamposCuenta(album.id, album.aCamposCuenta())
+        assertEquals(2, rest.fotosBandeja.size)
+        assertEquals("gd_10", rest.fotosBandeja[0].driveId)
+        assertEquals("gd_20", rest.fotosBandeja[1].driveId)
+
+        val pag = PaginaAlbum(
+            id = "p1",
+            albumId = album.id,
+            fotos = listOf(f1.copy(id = "f1_en_pag")),
+        )
+        val combinadas = Widgets.fotosDeAlbum(rest, listOf(pag))
+        assertEquals(2, combinadas.size)
+        assertEquals(listOf("gd_10", "gd_20"), combinadas.map { it.driveId })
+    }
 }

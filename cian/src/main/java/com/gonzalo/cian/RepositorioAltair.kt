@@ -48,9 +48,11 @@ object RepositorioAltair {
         formato: FormatoAlbum = formatoDefecto(),
         carpetaDriveId: String = "",
         carpetaDriveRuta: String = "",
+        fotosBandeja: List<CapaFoto> = emptyList(),
     ): Album {
         val id = "alb_" + UUID.randomUUID().toString().replace("-", "").take(10)
         val ahora = System.currentTimeMillis()
+        val primera = fotosBandeja.firstOrNull()
         val album = Album(
             id = id,
             titulo = titulo.trim().ifBlank { "Álbum sin título" },
@@ -58,8 +60,11 @@ object RepositorioAltair {
             fechaTexto = fechaTexto.trim(),
             tipo = tipo,
             formato = formato,
+            portadaDriveId = primera?.driveId.orEmpty(),
+            portadaLocal = primera?.rutaLocal.orEmpty(),
             carpetaDriveId = carpetaDriveId,
             carpetaDriveRuta = carpetaDriveRuta,
+            fotosBandeja = fotosBandeja,
             creadoEn = ahora,
             actualizadoEn = ahora,
         )
@@ -73,6 +78,29 @@ object RepositorioAltair {
             marco = marcoDefecto(),
         )
         return album
+    }
+
+    fun anadirFotosABandeja(albumId: String, nuevas: List<CapaFoto>): Album? {
+        val alb = album(albumId) ?: return null
+        if (nuevas.isEmpty()) return alb
+        val existentes = alb.fotosBandeja
+        val claves = existentes.map { claveFoto(it) }.toMutableSet()
+        val combinadas = ArrayList(existentes)
+        for (f in nuevas) {
+            val k = claveFoto(f)
+            if (k.isNotBlank() && claves.add(k)) {
+                combinadas += f
+            }
+        }
+        val act = alb.copy(fotosBandeja = combinadas)
+        guardaAlbum(act)
+        return act
+    }
+
+    private fun claveFoto(f: CapaFoto): String = when {
+        f.driveId.isNotBlank() -> "gd:${f.driveId}"
+        f.rutaLocal.isNotBlank() -> "loc:${f.rutaLocal}"
+        else -> "id:${f.id}"
     }
 
     fun guardaAlbum(album: Album) {

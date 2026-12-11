@@ -48,6 +48,7 @@ import kotlinx.coroutines.launch
 fun PantDrive(
     onVolver: () -> Unit,
     onElegirFoto: ((driveId: String, nombre: String, miniaturaUrl: String) -> Unit)? = null,
+    onElegirMultiplesFotos: ((List<GoogleDrive.Archivo>) -> Unit)? = null,
     onElegirCarpeta: ((id: String, nombre: String, ruta: String) -> Unit)? = null,
     tituloPersonalizado: String? = null,
 ) {
@@ -63,15 +64,18 @@ fun PantDrive(
     val autoSubida = remember(cambios) { RepositorioAltair.subidaAutomaticaActiva() }
     val carpetasCache = remember(cambios) { RepositorioAltair.carpetasCacheDrive() }
 
-    // Si venimos a elegir foto y ya hay carpeta favorita o raíz configurada, abrir directamente ahí
+    val modoElegirFotos = onElegirFoto != null || onElegirMultiplesFotos != null
+    val seleccionadas = remember { mutableStateMapOf<String, GoogleDrive.Archivo>() }
+
+    // Si venimos a elegir foto(s) y ya hay carpeta favorita o raíz configurada, abrir directamente ahí
     var pilaCarpetas by remember {
         mutableStateOf(
             when {
-                onElegirFoto != null && carpetasCache.isNotEmpty() -> {
+                modoElegirFotos && carpetasCache.isNotEmpty() -> {
                     val primera = carpetasCache.first()
                     listOf("root" to "Mi unidad", primera.id to primera.nombre)
                 }
-                onElegirFoto != null && carpetaGuardadaId.isNotBlank() -> {
+                modoElegirFotos && carpetaGuardadaId.isNotBlank() -> {
                     listOf("root" to "Mi unidad", carpetaGuardadaId to carpetaElegidaNombre.substringAfterLast('/'))
                 }
                 else -> listOf("root" to "Mi unidad")
@@ -159,6 +163,7 @@ fun PantDrive(
                 )
                 NombreConPunto(
                     nombre = tituloPersonalizado ?: when {
+                        onElegirMultiplesFotos != null -> "Elegir fotos"
                         onElegirFoto != null -> "Elegir foto"
                         onElegirCarpeta != null -> "Elegir carpeta"
                         else -> "Google Drive"
@@ -262,7 +267,7 @@ fun PantDrive(
                     )
                 }
                 Filete(alto = 1.dp, color = Line)
-            } else if (onElegirFoto == null) {
+            } else if (!modoElegirFotos) {
                 // Modo gestión general desde Ajustes antiguos o vista directa
                 Column(
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).background(Crudo).border(1.dp, Line).padding(12.dp),
@@ -392,18 +397,24 @@ fun PantDrive(
                                         .build()
                                 }
                             }
+                            val estaSel = onElegirMultiplesFotos != null && seleccionadas.containsKey(foto.id)
                             Box(
                                 Modifier
                                     .aspectRatio(1f)
                                     .background(Crudo)
-                                    .border(1.dp, Line)
+                                    .border(if (estaSel) 3.dp else 1.dp, if (estaSel) Acento else Line)
                                     .combinedClickable(
                                         onClick = {
-                                            if (onElegirFoto != null) {
-                                                onElegirFoto(foto.id, foto.nombre, foto.miniatura)
-                                                onVolver()
-                                            } else {
-                                                fotoPreview = foto
+                                            when {
+                                                onElegirMultiplesFotos != null -> {
+                                                    if (seleccionadas.containsKey(foto.id)) seleccionadas.remove(foto.id)
+                                                    else seleccionadas[foto.id] = foto
+                                                }
+                                                onElegirFoto != null -> {
+                                                    onElegirFoto(foto.id, foto.nombre, foto.miniatura)
+                                                    onVolver()
+                                                }
+                                                else -> fotoPreview = foto
                                             }
                                         },
                                         onLongClick = {
@@ -418,6 +429,21 @@ fun PantDrive(
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize(),
                                 )
+                                if (onElegirMultiplesFotos != null) {
+                                    Box(
+                                        Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(4.dp)
+                                            .size(22.dp)
+                                            .background(if (estaSel) Acento else Color(0x8816231D))
+                                            .border(1.dp, Color.White),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (estaSel) {
+                                            Text("✓", fontFamily = Body, fontWeight = FontWeight.Black, fontSize = 12.sp, color = SobreAcento)
+                                        }
+                                    }
+                                }
                                 Box(
                                     Modifier
                                         .align(Alignment.BottomCenter)
@@ -441,6 +467,43 @@ fun PantDrive(
                                 modifier = Modifier.padding(top = 8.dp),
                             )
                         }
+                    }
+                }
+            }
+
+            if (onElegirMultiplesFotos != null && conectado) {
+                Filete(1.dp, Charcoal)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(Paper)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (fotos.isNotEmpty()) {
+                        val todasElegidas = fotos.all { seleccionadas.containsKey(it.id) }
+                        BotonSuave(
+                            texto = if (todasElegidas) "Quitar todas" else "Todas (${fotos.size})",
+                        ) {
+                            if (todasElegidas) {
+                                fotos.forEach { seleccionadas.remove(it.id) }
+                            } else {
+                                fotos.forEach { seleccionadas[it.id] = it }
+                            }
+                        }
+                    }
+                    BotonC(
+                        texto = if (seleccionadas.isEmpty()) "Toca fotos" else "Usar ${seleccionadas.size} fotos",
+                        flecha = "✓",
+                        fondo = AcentoBloque,
+                        letra = SobreBloque,
+                        enabled = seleccionadas.isNotEmpty(),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        onElegirMultiplesFotos(seleccionadas.values.toList())
+                        onVolver()
                     }
                 }
             }

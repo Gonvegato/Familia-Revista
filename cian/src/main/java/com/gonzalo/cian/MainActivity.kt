@@ -1,5 +1,6 @@
 package com.gonzalo.cian
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -14,6 +15,8 @@ import kotlinx.coroutines.launch
  * Altair (`com.gonzalo.cian`) — App de álbumes de viajes y días chulos de La Familia.
  */
 class MainActivity : ComponentActivity() {
+    private var destinoIntent by mutableStateOf<Pair<String, Boolean>?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -21,11 +24,35 @@ class MainActivity : ComponentActivity() {
         Skin.cargar(this)
         TemaAtrio.cargarGuardado(this)
         Actualizador.cargarEstado(this)
+        leeIntent(intent)
 
         setContent {
             AltairTheme {
-                AltairApp()
+                AltairApp(
+                    destinoPendiente = destinoIntent,
+                    onDestinoConsumido = { destinoIntent = null },
+                )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        leeIntent(intent)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        Widgets.refrescarTodos(this)
+    }
+
+    private fun leeIntent(i: Intent?) {
+        val lector = i?.getStringExtra("abrir_lector").orEmpty()
+        val album = i?.getStringExtra("abrir_album").orEmpty()
+        when {
+            lector.isNotBlank() -> destinoIntent = lector to true
+            album.isNotBlank() -> destinoIntent = album to false
         }
     }
 }
@@ -45,11 +72,24 @@ private sealed interface Pantalla {
 }
 
 @Composable
-private fun AltairApp() {
+private fun AltairApp(
+    destinoPendiente: Pair<String, Boolean>? = null,
+    onDestinoConsumido: () -> Unit = {},
+) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val pila = remember { mutableStateListOf<Pantalla>(Pantalla.Principal) }
     val actual = pila.last()
+
+    LaunchedEffect(destinoPendiente) {
+        val d = destinoPendiente ?: return@LaunchedEffect
+        val (albumId, abrirLector) = d
+        pila.clear()
+        pila.add(Pantalla.Principal)
+        pila.add(Pantalla.Ficha(albumId))
+        if (abrirLector) pila.add(Pantalla.Lector(albumId))
+        onDestinoConsumido()
+    }
 
     LaunchedEffect(Unit) {
         launch(Dispatchers.IO) {
