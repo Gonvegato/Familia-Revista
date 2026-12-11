@@ -310,7 +310,14 @@ class HojaWidget(
         }
     }
 
-    fun foto(img: Bitmap?, r: RectF, rad: Float = 8f, fallbackTexto: String = "ALTAIR", borde: Boolean = true) {
+    fun foto(
+        img: Bitmap?,
+        r: RectF,
+        rad: Float = 8f,
+        fallbackTexto: String = "ALTAIR",
+        borde: Boolean = true,
+        filtro: FiltroFoto = FiltroFoto.ORIGINAL,
+    ) {
         if (img != null && img.width > 0 && img.height > 0) {
             val s = max(r.width() / img.width, r.height() / img.height)
             val m = Matrix().apply {
@@ -318,7 +325,9 @@ class HojaWidget(
                 postTranslate(r.left + (r.width() - img.width * s) / 2f, r.top + (r.height() - img.height * s) / 2f)
             }
             val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                isDither = true
                 shader = BitmapShader(img, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { setLocalMatrix(m) }
+                colorFilter = colorFilterAndroid(filtro)
             }
             c.drawRoundRect(r, rad, rad, p)
         } else {
@@ -469,54 +478,71 @@ object Widgets {
         return out
     }
 
-    private suspend fun cargarBitmapFoto(ctx: Context, foto: CapaFoto?, maxPx: Int = 720): Bitmap? {
+    private suspend fun cargarBitmapFoto(
+        ctx: Context,
+        foto: CapaFoto?,
+        maxPx: Int = 1280,
+        preferirHd: Boolean = true,
+    ): Bitmap? {
         if (foto == null) return null
-        val archivo = DriveAltair.archivoLocalSiExiste(ctx, foto)
-            ?: foto.driveId.takeIf { it.isNotBlank() }?.let { CacheMiniaturasDrive.miniaturaLocal(ctx, it) }
-            ?: if (foto.driveId.isNotBlank() && DriveAltair.disponible(ctx)) {
-                val tok = DriveAltair.tokenValido(ctx)
-                if (tok.isNotBlank()) {
-                    CacheMiniaturasDrive.cachearMiniatura(
-                        ctx,
-                        GoogleDrive.Archivo(foto.driveId, foto.nombreArchivo.ifBlank { "f.jpg" }, false, miniatura = foto.miniaturaUrl),
-                        tok,
-                    )
-                } else null
-            } else null
+        var archivo = DriveAltair.archivoLocalSiExiste(ctx, foto)
+        if (archivo == null && foto.driveId.isNotBlank() && DriveAltair.disponible(ctx)) {
+            if (preferirHd) {
+                archivo = DriveAltair.descargaFotoCache(ctx, foto.driveId, foto.miniaturaUrl)
+            }
+            if (archivo == null) {
+                archivo = CacheMiniaturasDrive.miniaturaLocal(ctx, foto.driveId) ?: run {
+                    val tok = DriveAltair.tokenValido(ctx)
+                    if (tok.isNotBlank()) {
+                        CacheMiniaturasDrive.cachearMiniatura(
+                            ctx,
+                            GoogleDrive.Archivo(foto.driveId, foto.nombreArchivo.ifBlank { "f.jpg" }, false, miniatura = foto.miniaturaUrl),
+                            tok,
+                        )
+                    } else null
+                }
+            }
+        } else if (archivo == null && foto.driveId.isNotBlank()) {
+            archivo = CacheMiniaturasDrive.miniaturaLocal(ctx, foto.driveId)
+        }
         if (archivo == null || !archivo.exists()) return null
-        return decodificaEscalado(archivo, maxPx)
+        return decodificaConExif(archivo, maxPx, maxPx)
     }
 
-    private suspend fun cargarBitmapPortada(ctx: Context, album: Album, maxPx: Int = 640): Bitmap? {
+    private suspend fun cargarBitmapPortada(ctx: Context, album: Album, maxPx: Int = 1280, preferirHd: Boolean = true): Bitmap? {
         if (album.portadaLocal.isNotBlank() || album.portadaDriveId.isNotBlank()) {
-            cargarBitmapFoto(ctx, CapaFoto(driveId = album.portadaDriveId, rutaLocal = album.portadaLocal), maxPx)?.let { return it }
+            cargarBitmapFoto(ctx, CapaFoto(driveId = album.portadaDriveId, rutaLocal = album.portadaLocal), maxPx, preferirHd)?.let { return it }
         }
         val primera = fotosDeAlbum(album, RepositorioAltair.paginasDe(album.id)).firstOrNull()
-        return cargarBitmapFoto(ctx, primera, maxPx)
+        return cargarBitmapFoto(ctx, primera, maxPx, preferirHd)
     }
 
-    private fun decodificaEscalado(archivo: File, maxPx: Int): Bitmap? = runCatching {
-        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(archivo.absolutePath, opts)
-        if (opts.outWidth <= 0 || opts.outHeight <= 0) return null
-        var sample = 1
-        while (max(opts.outWidth, opts.outHeight) / sample > maxPx * 2) sample *= 2
-        val dec = BitmapFactory.Options().apply { inSampleSize = sample }
-        BitmapFactory.decodeFile(archivo.absolutePath, dec)
-    }.getOrNull()
+    /** Claro, oscuro o null (= como el sistema, con ambos bitmaps). */
+    internal fun nocheFija(): Boolean? = when (Modo.eleccion) {
+        1 -> false
+        2 -> true
+        else -> null
+    }
+
+    /** Píxeles por dp: densidad real de la pantalla sin superar el límite de memoria de RemoteViews. */
+    internal fun escala(ctx: Context, w: Float, h: Float, copias: Int): Float {
+        val d = ctx.resources.displayMetrics.density.coerceAtLeast(1f)
+        val tope = if (copias == 2) 1_400_000f else 2_200_000f
+        return min(d, kotlin.math.sqrt(tope / (w * h).coerceAtLeast(1f)))
+    }
 
     private fun tamanoDp(ctx: Context, mgr: AppWidgetManager, id: Int, tipo: WTipo): Pair<Float, Float> {
         val opt = mgr.getAppWidgetOptions(id)
         val land = ctx.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val w = opt.getInt(if (land) AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH else AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
         val h = opt.getInt(if (land) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
-        if (w > 0 && h > 0) return w.toFloat() to h.toFloat()
+        if (w > 40 && h > 40) return w.toFloat() to h.toFloat()
         return when (tipo) {
             WTipo.FOTOS_ALBUM -> 320f to 250f
-            WTipo.PORTADA -> 220f to 220f
-            WTipo.ESTANTERIA -> 320f to 160f
-            WTipo.RECUERDO -> 320f to 150f
-            WTipo.MARCA, WTipo.MARCA_PAPEL -> 250f to 74f
+            WTipo.PORTADA -> 240f to 240f
+            WTipo.ESTANTERIA -> 320f to 165f
+            WTipo.RECUERDO -> 320f to 165f
+            WTipo.MARCA, WTipo.MARCA_PAPEL -> 280f to 80f
         }
     }
 
@@ -551,8 +577,9 @@ object Widgets {
         val tipo = tipoDe(ctx, id)
         val (w, h) = tamanoDp(ctx, mgr, id, tipo)
         val pagina = construirPagina(ctx, tipo, id, w, h)
+        val s = escala(ctx, w, h, 1)
         PreviasWidget(w, h, pagina.sinFondo) { estilo, noche ->
-            pagina.bitmap(ctx, w, h, noche, 1.5f, estilo)
+            pagina.bitmap(ctx, w, h, noche, s, estilo)
         }
     }
 
@@ -561,17 +588,23 @@ object Widgets {
             try {
                 preparar(ctx)
                 val mgr = AppWidgetManager.getInstance(ctx)
-                val d = ctx.resources.displayMetrics.density.coerceIn(1.5f, 3f)
+                val d = ctx.resources.displayMetrics.density.coerceAtLeast(1f)
                 for (id in ids) {
                     val (w, h) = tamanoDp(ctx, mgr, id, tipo)
                     val estilo = EstilosWidget.de(ctx, id)
                     val pagina = construirPagina(ctx, tipo, id, w, h)
                     val rv = RemoteViews(ctx.packageName, R.layout.w_marco)
-                    val scale = (d * 0.9f).coerceIn(1.2f, 2.4f)
-                    val bmpDia = pagina.bitmap(ctx, w, h, noche = false, s = scale, estilo = estilo)
-                    val bmpNoche = pagina.bitmap(ctx, w, h, noche = true, s = scale, estilo = estilo)
-                    rv.setImageViewBitmap(R.id.w_dia, bmpDia)
-                    rv.setImageViewBitmap(R.id.w_noche, bmpNoche)
+                    when (val fija = nocheFija()) {
+                        null -> {
+                            val s = escala(ctx, w, h, 2)
+                            rv.setImageViewBitmap(R.id.w_dia, pagina.bitmap(ctx, w, h, noche = false, s = s, estilo = estilo))
+                            rv.setImageViewBitmap(R.id.w_noche, pagina.bitmap(ctx, w, h, noche = true, s = s, estilo = estilo))
+                        }
+                        else -> {
+                            val s = escala(ctx, w, h, 1)
+                            rv.setImageViewBitmap(R.id.w_img, pagina.bitmap(ctx, w, h, noche = fija, s = s, estilo = estilo))
+                        }
+                    }
                     rv.removeAllViews(R.id.w_zonas)
                     pagina.zonas.forEach { z -> rv.addView(R.id.w_zonas, z.vista(ctx, w, h, d)) }
                     mgr.updateAppWidget(id, rv)
@@ -612,7 +645,8 @@ object Widgets {
         val total = fotos.size
         val idx = if (total > 0) ((indiceDe(ctx, id) % total) + total) % total else 0
         val fotoAct = fotos.getOrNull(idx)
-        val bmpAct = cargarBitmapFoto(ctx, fotoAct, maxPx = 760)
+        val bmpAct = cargarBitmapFoto(ctx, fotoAct, maxPx = 1400, preferirHd = true)
+        val filtroAct = fotoAct?.let { filtroEfectivo(it, album.filtroAlbum) } ?: album.filtroAlbum
 
         val esGrande = h >= 210f && w >= 210f && total > 1
         val esCompacto = h < 130f || w < 165f
@@ -621,7 +655,7 @@ object Widgets {
         val thumbs = if (thumbCount > 0) {
             (0 until thumbCount).mapNotNull { k ->
                 val realIdx = (thumbStart + k) % total
-                realIdx to cargarBitmapFoto(ctx, fotos[realIdx], maxPx = 220)
+                realIdx to cargarBitmapFoto(ctx, fotos[realIdx], maxPx = 360, preferirHd = false)
             }
         } else emptyList()
 
@@ -664,7 +698,7 @@ object Widgets {
         return PaginaWidget(zonas) {
             fondo()
             if (esCompacto) {
-                foto(bmpAct, RectF(0f, 0f, w, h), rad = 0f, fallbackTexto = album.titulo, borde = false)
+                foto(bmpAct, RectF(0f, 0f, w, h), rad = 0f, fallbackTexto = album.titulo, borde = false, filtro = filtroAct)
                 velo(h * 0.45f, h, 0x00000000, 0xCC0D1411.toInt())
                 val t = titular(album.titulo, w - 18f, 28f, 13f, 9.5f, 1, 0xFFF4EBD6.toInt())
                 pon(t, 10f, h - t.height - 8f)
@@ -683,7 +717,7 @@ object Widgets {
                 val footerH = 24f
                 val fotoTop = topBarH + 6f
                 val fotoBot = (h - pad - stripH - footerH - (if (esGrande) 8f else 2f)).coerceAtLeast(fotoTop + 44f)
-                foto(bmpAct, RectF(pad, fotoTop, w - pad, fotoBot), rad = 8f, fallbackTexto = album.titulo)
+                foto(bmpAct, RectF(pad, fotoTop, w - pad, fotoBot), rad = 8f, fallbackTexto = album.titulo, filtro = filtroAct)
 
                 val yPie = fotoBot + 5f
                 val meta = buildString {
@@ -710,7 +744,8 @@ object Widgets {
                     val ty = h - pad - stripH
                     thumbs.forEachIndexed { i, (realIdx, bmp) ->
                         val r = RectF(pad + i * (tw + gap), ty, pad + i * (tw + gap) + tw, ty + stripH)
-                        foto(bmp, r, rad = 5f, fallbackTexto = "${realIdx + 1}", borde = false)
+                        val flThumb = filtroEfectivo(fotos[realIdx], album.filtroAlbum)
+                        foto(bmp, r, rad = 5f, fallbackTexto = "${realIdx + 1}", borde = false, filtro = flThumb)
                         if (realIdx == idx) {
                             c.drawRoundRect(
                                 r, 5f, 5f,
@@ -740,7 +775,7 @@ object Widgets {
                 pon(titular("Sin álbumes todavía", w - 28f, h - 40f, 18f, 12f, 2), 14f, 36f)
             }
         }
-        val bmp = cargarBitmapPortada(ctx, album, maxPx = 760)
+        val bmp = cargarBitmapPortada(ctx, album, maxPx = 1400, preferirHd = true)
         val pags = RepositorioAltair.paginasDe(album.id).size
         val pi = piAbrirAlbum(ctx, album.id, lector = false, req = id * 200 + 1)
 
@@ -750,7 +785,7 @@ object Widgets {
             val esAncho = w > h * 1.35f && w >= 220f
             if (esAncho) {
                 val imgW = (h - pad * 2f) * 0.78f
-                foto(bmp, RectF(pad, pad, pad + imgW, h - pad), rad = 8f, fallbackTexto = album.titulo)
+                foto(bmp, RectF(pad, pad, pad + imgW, h - pad), rad = 8f, fallbackTexto = album.titulo, filtro = album.filtroAlbum)
                 val tx = pad + imgW + 12f
                 val tw = (w - tx - pad).coerceAtLeast(40f)
                 ante(album.tipo.nombre, tx, pad + 2f, tw, acento, 9f)
@@ -763,7 +798,7 @@ object Widgets {
                 ante("ALTAIR · ${album.tipo.nombre}", pad, 10f, w - pad * 2f, acento, 9f)
                 reglaCabecera(pad, topH, w - pad, topH + 0.8f)
                 val rImg = RectF(pad, topH + 6f, w - pad, h - pad)
-                foto(bmp, rImg, rad = 8f, fallbackTexto = album.titulo)
+                foto(bmp, rImg, rad = 8f, fallbackTexto = album.titulo, filtro = album.filtroAlbum)
                 velo(rImg.top + rImg.height() * 0.42f, rImg.bottom, 0x00000000, 0xD90D1411.toInt())
                 val t = titular(album.titulo, rImg.width() - 18f, rImg.height() * 0.40f, 20f, 11f, 2, 0xFFF4EBD6.toInt())
                 val sub = listOf(album.lugar, album.fechaTexto, "$pags págs").filter { it.isNotBlank() }.joinToString(" · ")
@@ -795,7 +830,7 @@ object Widgets {
         }
         val rows = if (h >= 220f) 2 else 1
         val visibles = albumes.take(cols * rows)
-        val portadas = visibles.map { it to cargarBitmapPortada(ctx, it, maxPx = 320) }
+        val portadas = visibles.map { it to cargarBitmapPortada(ctx, it, maxPx = 540, preferirHd = false) }
 
         val gapX = 8f
         val gapY = 8f
@@ -825,7 +860,7 @@ object Widgets {
                 val cy = topH + 6f + row * (cellH + gapY)
                 val titH = 16f
                 val rImg = RectF(cx, cy, cx + cellW, (cy + cellH - titH).coerceAtLeast(cy + 24f))
-                foto(bmp, rImg, rad = 6f, fallbackTexto = alb.titulo)
+                foto(bmp, rImg, rad = 6f, fallbackTexto = alb.titulo, filtro = alb.filtroAlbum)
                 val t = capa(alb.titulo, tp(fNegrita, 9.5f, tinta), cellW, 1)
                 pon(t, cx, rImg.bottom + 3f)
             }
@@ -850,7 +885,8 @@ object Widgets {
         val diaOffset = (System.currentTimeMillis() / 86_400_000L).toInt()
         val idx = (((diaOffset + indiceDe(ctx, id)) % pares.size) + pares.size) % pares.size
         val (alb, capaFoto) = pares[idx]
-        val bmp = cargarBitmapFoto(ctx, capaFoto, maxPx = 720)
+        val bmp = cargarBitmapFoto(ctx, capaFoto, maxPx = 1400, preferirHd = true)
+        val fl = filtroEfectivo(capaFoto, alb.filtroAlbum)
         val pad = 12f
         val zonas = listOf(
             ZonaWidget(0f, 0f, w - 70f, h, piAbrirAlbum(ctx, alb.id, lector = true, req = id * 400 + 1), alb.titulo),
@@ -868,7 +904,7 @@ object Widgets {
             val esAncho = w > h * 1.45f
             if (esAncho) {
                 val imgW = (h - topH - pad - 6f) * 1.15f
-                foto(bmp, RectF(pad, topH + 6f, pad + imgW, h - pad), rad = 7f, fallbackTexto = alb.titulo)
+                foto(bmp, RectF(pad, topH + 6f, pad + imgW, h - pad), rad = 7f, fallbackTexto = alb.titulo, filtro = fl)
                 val tx = pad + imgW + 10f
                 val tw = (w - tx - pad).coerceAtLeast(40f)
                 val t = titular(alb.titulo, tw, h - topH - pad - 24f, 17f, 11f, 2)
@@ -878,7 +914,7 @@ object Widgets {
                 if (sub.isNotBlank()) pon(capa(sub, tp(fTexto, 10f, gris), tw, 1), tx, h - pad - 14f)
             } else {
                 val rImg = RectF(pad, topH + 6f, w - pad, h - pad - 22f)
-                foto(bmp, rImg, rad = 7f, fallbackTexto = alb.titulo)
+                foto(bmp, rImg, rad = 7f, fallbackTexto = alb.titulo, filtro = fl)
                 val fecha = if (capaFoto.fechaExifMs > 0L) formatearFechaLegible(capaFoto.fechaExifMs) else alb.fechaTexto
                 val pie = listOf(alb.titulo, fecha).filter { it.isNotBlank() }.joinToString(" · ")
                 pon(capa(pie, tp(fNegrita, 10.5f, tinta), w - pad * 2f, 1), pad, rImg.bottom + 5f)

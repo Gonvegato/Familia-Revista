@@ -6,6 +6,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
@@ -1153,12 +1154,38 @@ fun PantEditor(
                                         if (f.driveId.isNotBlank()) "gd:${f.driveId}" else "loc:${f.rutaLocal}"
                                     }.toSet()
                                 }
+                                val huecosVacios = remember(pagina) {
+                                    val ocupados = pagina.fotos.filter { it.x < 0f }.map { it.hueco }.toSet()
+                                    pagina.disposicion.huecos.indices.filter { it !in ocupados }
+                                }
                                 PanelFotosRapidas(
                                     album = album,
                                     fotosUsadasClaves = usadas,
+                                    huecosVaciosCount = huecosVacios.size,
                                     tokenDrive = tokenDrive,
                                     modifier = Modifier.weight(1f).fillMaxWidth(),
                                     onElegirCapaBandeja = { capa -> insertaCapaEnHueco(huecoObjetivo, capa) },
+                                    onRellenarHuecosVacios = {
+                                        val libres = album.fotosBandeja.filter { c ->
+                                            val k = if (c.driveId.isNotBlank()) "gd:${c.driveId}" else "loc:${c.rutaLocal}"
+                                            k !in usadas
+                                        }
+                                        if (huecosVacios.isNotEmpty() && libres.isNotEmpty()) {
+                                            val nuevasCapas = huecosVacios.zip(libres).map { (slot, orig) ->
+                                                orig.copy(
+                                                    id = "f_" + java.util.UUID.randomUUID().toString().replace("-", "").take(10),
+                                                    hueco = slot,
+                                                    x = -1f,
+                                                    y = -1f,
+                                                )
+                                            }
+                                            val act = pagina.copy(fotos = pagina.fotos + nuevasCapas)
+                                            guardar(act)
+                                            Vibra.clic(vista)
+                                            panelAbierto = PanelEditor.NINGUNO
+                                            panelExpandido = false
+                                        }
+                                    },
                                     onAnadirMasDrive = { mostrarDriveAnadirMas = true },
                                     onAnadirMasMovil = { pickerAnadirMasMovil.launch("image/*") },
                                     onAutoMaquetar = { mostrarAutoMaquetar = true },
@@ -1493,13 +1520,16 @@ fun PantEditor(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PanelFotosRapidas(
     album: Album,
     fotosUsadasClaves: Set<String>,
+    huecosVaciosCount: Int,
     tokenDrive: String,
     modifier: Modifier = Modifier,
     onElegirCapaBandeja: (CapaFoto) -> Unit,
+    onRellenarHuecosVacios: () -> Unit,
     onAnadirMasDrive: () -> Unit,
     onAnadirMasMovil: () -> Unit,
     onAutoMaquetar: () -> Unit,
@@ -1508,6 +1538,7 @@ private fun PanelFotosRapidas(
     onElegirArchivoDrive: (GoogleDrive.Archivo) -> Unit,
 ) {
     val ctx = LocalContext.current
+    val vista = LocalView.current
     val scope = rememberCoroutineScope()
     val cambios = LaFamilia.cambios
     val versionCache = CacheMiniaturasDrive.version
@@ -1515,6 +1546,15 @@ private fun PanelFotosRapidas(
 
     // 0 = Fotos elegidas del álbum (bandeja), 1 = Carpetas de Drive
     var pestana by remember(album.id) { mutableIntStateOf(if (album.fotosBandeja.isNotEmpty()) 0 else 1) }
+    var soloSinUsar by remember(album.id) { mutableStateOf(false) }
+    var fotoPreview by remember { mutableStateOf<CapaFoto?>(null) }
+
+    val libresBandeja = remember(album.fotosBandeja, fotosUsadasClaves) {
+        album.fotosBandeja.filter { c ->
+            val k = if (c.driveId.isNotBlank()) "gd:${c.driveId}" else "loc:${c.rutaLocal}"
+            k !in fotosUsadasClaves
+        }
+    }
 
     val raizId = remember(cambios) { RepositorioAltair.carpetaRaizDriveId() }
     val raizNombre = remember(cambios) { RepositorioAltair.carpetaRaizDriveNombre().substringAfterLast('/') }
@@ -1581,8 +1621,14 @@ private fun PanelFotosRapidas(
             )
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             ChipEditor("Del álbum (${album.fotosBandeja.size})", activo = pestana == 0) { pestana = 0 }
+            if (pestana == 0 && album.fotosBandeja.isNotEmpty()) {
+                ChipEditor("Sin usar (${libresBandeja.size})", activo = soloSinUsar) { soloSinUsar = !soloSinUsar }
+            }
+            if (pestana == 0 && huecosVaciosCount > 0 && libresBandeja.isNotEmpty()) {
+                ChipEditor("⚡ Rellenar ($huecosVaciosCount)", activo = true, onClick = onRellenarHuecosVacios)
+            }
             ChipEditor("Drive", activo = pestana == 1) { pestana = 1 }
             if (conectado) {
                 ChipEditor("Explorar todo →", activo = false, onClick = onExplorarTodoDrive)
@@ -1590,9 +1636,13 @@ private fun PanelFotosRapidas(
         }
 
         if (pestana == 0) {
-            if (album.fotosBandeja.isEmpty()) {
+            val mostradas = if (soloSinUsar) libresBandeja else album.fotosBandeja
+            if (mostradas.isEmpty()) {
                 Text(
-                    "Todavía no hay fotos en la bandeja de este álbum. Toca «+ Añadir más» o «+ Móvil ↑» para cargar fotos.",
+                    if (soloSinUsar && album.fotosBandeja.isNotEmpty())
+                        "¡Ya has colocado todas las fotos elegidas del álbum! Toca «+ Añadir más» si quieres incluir otras."
+                    else
+                        "Todavía no hay fotos en la bandeja de este álbum. Toca «+ Añadir más» o «+ Móvil ↑» para cargar fotos.",
                     fontFamily = Body, fontSize = 12.sp, color = Muted,
                 )
             } else {
@@ -1602,7 +1652,7 @@ private fun PanelFotosRapidas(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 ) {
-                    items(album.fotosBandeja, key = { it.id }) { capa ->
+                    items(mostradas, key = { it.id }) { capa ->
                         val clave = if (capa.driveId.isNotBlank()) "gd:${capa.driveId}" else "loc:${capa.rutaLocal}"
                         val yaUsada = clave in fotosUsadasClaves
                         val localFile = remember(capa.id, capa.rutaLocal, capa.driveId, versionCache) {
@@ -1628,7 +1678,13 @@ private fun PanelFotosRapidas(
                                 .aspectRatio(1f)
                                 .background(Paper)
                                 .border(if (yaUsada) 2.dp else 1.dp, if (yaUsada) Acento else Line)
-                                .clickable { onElegirCapaBandeja(capa) }
+                                .combinedClickable(
+                                    onClick = { onElegirCapaBandeja(capa) },
+                                    onLongClick = {
+                                        Vibra.tic(vista)
+                                        fotoPreview = capa
+                                    },
+                                )
                         ) {
                             AsyncImage(
                                 model = req,
@@ -1706,6 +1762,78 @@ private fun PanelFotosRapidas(
                                 modifier = Modifier.fillMaxSize(),
                             )
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    fotoPreview?.let { capa ->
+        val localFile = remember(capa.id, capa.rutaLocal, capa.driveId) {
+            DriveAltair.archivoLocalSiExiste(ctx, capa)
+                ?: capa.driveId.takeIf { it.isNotBlank() }?.let { CacheMiniaturasDrive.miniaturaLocal(ctx, it) }
+        }
+        val reqGrande = remember(localFile, capa.miniaturaUrl, capa.driveId, tokenDrive) {
+            val urlHi = if (capa.driveId.isNotBlank()) {
+                DriveAltair.urlMiniatura(ctx, GoogleDrive.Archivo(capa.driveId, capa.nombreArchivo, false, miniatura = capa.miniaturaUrl), 1400)
+            } else ""
+            val data: Any? = if (capa.rutaLocal.isNotBlank() && localFile != null) localFile else urlHi.ifBlank { localFile }
+            ImageRequest.Builder(ctx).data(data).apply {
+                if (tokenDrive.isNotBlank()) addHeader("Authorization", "Bearer $tokenDrive")
+            }.crossfade(true).build()
+        }
+        Dialog(
+            onDismissRequest = { fotoPreview = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color(0xDE0B1215))
+                    .clickable { fotoPreview = null }
+                    .padding(20.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = false) {}
+                        .background(Paper)
+                        .border(1.5.dp, Charcoal)
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            capa.nombreArchivo.ifBlank { "Vista previa" },
+                            fontFamily = Body, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Charcoal,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                        )
+                        EnlaceRevista("Cerrar ✕", acento = true) { fotoPreview = null }
+                    }
+                    MarcoPaspartu(
+                        Modifier.fillMaxWidth().heightIn(min = 240.dp, max = 440.dp),
+                        grosor = 6.dp,
+                    ) {
+                        AsyncImage(
+                            model = reqGrande,
+                            contentDescription = capa.nombreArchivo,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    BotonC(
+                        texto = "Poner en este cuadro",
+                        flecha = "→",
+                        fondo = AcentoBloque,
+                        letra = SobreBloque,
+                    ) {
+                        fotoPreview = null
+                        onElegirCapaBandeja(capa)
                     }
                 }
             }

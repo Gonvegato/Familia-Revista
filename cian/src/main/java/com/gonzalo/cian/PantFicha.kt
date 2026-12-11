@@ -368,7 +368,11 @@ fun PantFicha(
                         MagFact("Lugar", album.lugar.ifBlank { "—" })
                         MagFact("Fecha / etapa", album.fechaTexto.ifBlank { "—" })
                         MagFact("Formato de página", album.formato.nombre)
-                        MagFact("Contenido", "${paginas.size} páginas · $totalFotos fotos")
+                        val textoContenido = buildString {
+                            append("${paginas.size} págs · $totalFotos puestas")
+                            if (album.fotosBandeja.isNotEmpty()) append(" · ${album.fotosBandeja.size} elegidas")
+                        }
+                        MagFact("Contenido", textoContenido)
                         MagFact(
                             "Carpeta Drive",
                             album.carpetaDriveRuta.ifBlank { "${RepositorioAltair.carpetaRaizDriveNombre()}/${album.titulo}" },
@@ -381,6 +385,7 @@ fun PantFicha(
                             label = "Filtro de color del álbum",
                         ) { idx ->
                             RepositorioAltair.guardaAlbum(album.copy(filtroAlbum = FiltroFoto.entries[idx]))
+                            Widgets.refrescarTodos(ctx)
                         }
                         Filete(1.dp, Line)
                         MagLink(
