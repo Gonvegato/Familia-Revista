@@ -13,6 +13,7 @@ SVG_DIR = os.path.join(RAIZ, "docs", "mau", "svg")
 
 PELO = "#141414"
 LUZ = "#252222"
+LUZ_PATA = "#342F2F"
 OREJA_INT = "#4E3436"
 OREJA_SOMBRA = "#352224"
 OJO = "#E8C34A"
@@ -163,6 +164,19 @@ TORSO_SHAPE = (
     ],
 )
 
+TORSO_ESPALDA = (
+    (78, 108),
+    [
+        ((72, 126), (65, 145), (60, 164)),
+        ((54, 182), (54, 198), (57, 206)),
+        ((59, 211), (64, 214), (72, 214)),
+        ((100, 214), (128, 214), (128, 214)),
+        ((136, 214), (141, 211), (143, 206)),
+        ((146, 198), (146, 182), (140, 164)),
+        ((135, 145), (128, 126), (122, 108)),
+    ],
+)
+
 COLA_STD = "M138 206C166 206 177 183 171 159C167 144 167 128 180 124"
 
 
@@ -223,23 +237,25 @@ def head_bundle(
     oreja_izq = (
         f'<g id="oreja-izq">'
         f'<path d="{p_cubic(e_l_out, ox, oy, deg)}" fill="{PELO}" stroke="{PELO}" stroke-width="3" stroke-linejoin="round"/>'
-        + (f'<path d="{p_cubic(e_l_in, ox, oy, deg)}" fill="{OREJA_INT}"/>' if face_front else '')
+        + (f'<path d="{p_cubic(e_l_in, ox, oy, deg)}" fill="{OREJA_INT}"/>' if face_front
+           else f'<path d="{p_quad(((61 + dx, 55 + dy), [((58 + dx, 36 + dy), (60 + dx, 25 + dy))]), ox, oy, deg)}" fill="none" stroke="{LUZ}" stroke-width="1.6" stroke-linecap="round"/>')
         + '</g>'
     )
     oreja_der = (
         f'<g id="oreja-der">'
         f'<path d="{p_cubic(e_r_out, ox, oy, deg)}" fill="{PELO}" stroke="{PELO}" stroke-width="3" stroke-linejoin="round"/>'
-        + (f'<path d="{p_cubic(e_r_in, ox, oy, deg)}" fill="{OREJA_INT}"/>' if face_front else '')
+        + (f'<path d="{p_cubic(e_r_in, ox, oy, deg)}" fill="{OREJA_INT}"/>' if face_front
+           else f'<path d="{p_quad(((139 + dx, 55 + dy), [((142 + dx, 36 + dy), (140 + dx, 25 + dy))]), ox, oy, deg)}" fill="none" stroke="{LUZ}" stroke-width="1.6" stroke-linecap="round"/>')
         + '</g>'
     )
 
     if not face_front:
         whiskers = (
             f'<path d="'
-            f'{p_quad(((61 + dx, 97 + dy), [((49 + dx, 95 + dy), (40 + dx, 94 + dy))]), ox, oy, deg)}'
-            f'{p_quad(((61 + dx, 102 + dy), [((50 + dx, 103 + dy), (43 + dx, 105 + dy))]), ox, oy, deg)}'
-            f'{p_quad(((139 + dx, 97 + dy), [((151 + dx, 95 + dy), (160 + dx, 94 + dy))]), ox, oy, deg)}'
-            f'{p_quad(((139 + dx, 102 + dy), [((150 + dx, 103 + dy), (157 + dx, 105 + dy))]), ox, oy, deg)}'
+            f'{p_quad(((56 + dx, 96 + dy), [((49 + dx, 95 + dy), (43 + dx, 94 + dy))]), ox, oy, deg)}'
+            f'{p_quad(((56 + dx, 101 + dy), [((50 + dx, 102.5 + dy), (45 + dx, 104 + dy))]), ox, oy, deg)}'
+            f'{p_quad(((144 + dx, 96 + dy), [((151 + dx, 95 + dy), (157 + dx, 94 + dy))]), ox, oy, deg)}'
+            f'{p_quad(((144 + dx, 101 + dy), [((150 + dx, 102.5 + dy), (155 + dx, 104 + dy))]), ox, oy, deg)}'
             f'" fill="none" stroke="{BIGOTE}" stroke-width="1.2" stroke-linecap="round"/>'
         )
         cabeza = (
@@ -464,19 +480,48 @@ def cuerpo_base(dy=0):
     )
 
 
-def patas_std():
+def cuerpo_espalda():
+    # Lomo liso y redondeado visto de espaldas: sin mancha de pecho ni cortes verticales de patas delanteras.
     return (
-        f'<g id="pata-izq"><path d="M84 152C83.5 172 83 192 83 206C83 211 86 214 91 214L97.5 214C99 214 100 213 100 211L100 152Z" fill="{PELO}"/>'
-        f'<path d="M100 164L100 208M88 214L88 209M93 214L93 209" fill="none" stroke="{LUZ}" stroke-width="1.4" stroke-linecap="round"/></g>'
-        f'<g id="pata-der"><path d="M116 152C116.5 172 117 192 117 206C117 211 114 214 109 214L102.5 214C101 214 100 213 100 211L100 152Z" fill="{PELO}"/>'
-        f'<path d="M107 214L107 209M112 214L112 209" fill="none" stroke="{LUZ}" stroke-width="1.4" stroke-linecap="round"/></g>'
+        f'<path d="{p_cubic(TORSO_ESPALDA, close=True)}" fill="{PELO}"/>'
+        f'<path d="M84 125Q100 128 116 125" fill="none" stroke="{LUZ}" stroke-width="2" stroke-linecap="round"/>'
+        f'<path d="M65 156C59 173 58 191 61 204M135 156C141 173 142 191 139 204" fill="none" stroke="{LUZ}" stroke-width="2.4" stroke-linecap="round"/>'
     )
 
 
-def contorno_torso(extra_groups="", cola_d=COLA_STD, head_c=""):
+def cuerpo_sentado_alzado(con_pecho=False):
+    muslo_l = "M68 162C59 172 57 189 59 202C60 208 64 211 71 211L80 211C83 211 84 208 82 204C76 195 72 179 68 162Z"
+    muslo_r = "M132 162C141 172 143 189 141 202C140 208 136 211 129 211L120 211C117 211 116 208 118 204C124 195 128 179 132 162Z"
+    patitas_traseras = (
+        f'<path d="M62 205C62 201 68 199 75 200C81 201 85 205 85 210C85 213 83 214 79 214L66 214C63 214 62 211 62 205Z" fill="{PELO}" stroke="{LUZ}" stroke-width="1.4"/>'
+        f'<path d="M69 214L69 209.5M75 214L75 209.5" fill="none" stroke="{LUZ_PATA}" stroke-width="1.3" stroke-linecap="round"/>'
+        f'<path d="M138 205C138 201 132 199 125 200C119 201 115 205 115 210C115 213 117 214 121 214L134 214C137 214 138 211 138 205Z" fill="{PELO}" stroke="{LUZ}" stroke-width="1.4"/>'
+        f'<path d="M125 214L125 209.5M131 214L131 209.5" fill="none" stroke="{LUZ_PATA}" stroke-width="1.3" stroke-linecap="round"/>'
+    )
+    pecho = f'<path d="M88 133Q100 140 112 133Q108 146 100 148Q92 146 88 133Z" fill="{LUZ}"/>' if con_pecho else ""
+    return (
+        f'<path d="{p_cubic(TORSO_SHAPE, close=True)}" fill="{PELO}"/>'
+        f'<path d="{muslo_l}" fill="{LUZ}"/>'
+        f'<path d="{muslo_r}" fill="{LUZ}"/>'
+        f'{pecho}{patitas_traseras}'
+    )
+
+
+def patas_std():
+    return (
+        f'<g id="pata-izq"><path d="M83 152C82.5 172 82 192 82 206C82 211 85.5 214 90.5 214L97.5 214C99 214 100 213 100 211L100 152Z" fill="{PELO}"/>'
+        f'<path d="M82.5 162C82 178 81.5 194 82 207M100 160L100 210" fill="none" stroke="{LUZ}" stroke-width="1.5" stroke-linecap="round"/>'
+        f'<path d="M88 214L88 208.5M93.5 214L93.5 208.5" fill="none" stroke="{LUZ_PATA}" stroke-width="1.4" stroke-linecap="round"/></g>'
+        f'<g id="pata-der"><path d="M117 152C117.5 172 118 192 118 206C118 211 114.5 214 109.5 214L102.5 214C101 214 100 213 100 211L100 152Z" fill="{PELO}"/>'
+        f'<path d="M117.5 162C118 178 118.5 194 118 207" fill="none" stroke="{LUZ}" stroke-width="1.5" stroke-linecap="round"/>'
+        f'<path d="M106.5 214L106.5 208.5M112 214L112 208.5" fill="none" stroke="{LUZ_PATA}" stroke-width="1.4" stroke-linecap="round"/></g>'
+    )
+
+
+def contorno_torso(extra_groups="", cola_d=COLA_STD, head_c="", torso_pts=TORSO_SHAPE):
     return (
         f'<g id="contorno">'
-        f'<path d="{p_cubic(TORSO_SHAPE, close=True)}" fill="{CONTORNO}" stroke="{CONTORNO}" stroke-width="5.5" stroke-linejoin="round"/>'
+        f'<path d="{p_cubic(torso_pts, close=True)}" fill="{CONTORNO}" stroke="{CONTORNO}" stroke-width="5.5" stroke-linejoin="round"/>'
         f'<g id="contorno-cola"><path d="{cola_d}" fill="none" stroke="{CONTORNO}" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/></g>'
         f'{extra_groups}{head_c}</g>'
     )
@@ -511,8 +556,10 @@ def make_leyendo():
         f'</g>'
     )
     patas_l = (
-        f'<g id="pata-izq"><path d="M81 148C76 163 70 176 66 188C64 194 67 198 73 198L80 198C83.5 198 85.5 196 86.5 191C89 178 91 164 95 150Z" fill="{PELO}"/></g>'
-        f'<g id="pata-der"><path d="M119 148C124 163 130 176 134 188C136 194 133 198 127 198L120 198C116.5 198 114.5 196 113.5 191C111 178 109 164 105 150Z" fill="{PELO}"/></g>'
+        f'<g id="pata-izq"><path d="M81 148C76 163 70 176 66 188C64 194 67 198 73 198L80 198C83.5 198 85.5 196 86.5 191C89 178 91 164 95 150Z" fill="{PELO}"/>'
+        f'<path d="M72 198L72 193.5M77 198L77 193.5" fill="none" stroke="{LUZ_PATA}" stroke-width="1.3" stroke-linecap="round"/></g>'
+        f'<g id="pata-der"><path d="M119 148C124 163 130 176 134 188C136 194 133 198 127 198L120 198C116.5 198 114.5 196 113.5 191C111 178 109 164 105 150Z" fill="{PELO}"/>'
+        f'<path d="M123 198L123 193.5M128 198L128 193.5" fill="none" stroke="{LUZ_PATA}" stroke-width="1.3" stroke-linecap="round"/></g>'
     )
     cuerp = (
         f'<g id="cuerpo">'
@@ -549,7 +596,10 @@ def make_escribiendo():
         f'</g>'
     )
     pata_izq = (
-        f'<g id="pata-izq"><path d="M84 152C83.5 172 83 192 83 206C83 211 86 214 91 214L97.5 214C99 214 100 213 100 211L100 152Z" fill="{PELO}"/></g>'
+        f'<g id="pata-izq">'
+        f'<path d="M81 150C78 165 75 180 74 191C73.5 196.5 77 199.5 82.5 199.5L88.5 199.5C93 199.5 95.5 196.5 95.5 191.5C96 180 96.5 165 97 150Z" fill="{PELO}"/>'
+        f'<path d="M80 199.5L80 195M86 199.5L86 195" fill="none" stroke="{LUZ_PATA}" stroke-width="1.4" stroke-linecap="round"/>'
+        f'</g>'
     )
     cuerp = (
         f'<g id="cuerpo">'
@@ -560,10 +610,10 @@ def make_escribiendo():
 
 
 def make_viendo():
-    # Sin rectangulo flotante de pantalla! Mau de espaldas con su collar, cola recogida y palomitas
-    cola_v = "M104 207C82 213 55 211 46 199C40 190 46 181 56 185"
+    # Mau completamente de espaldas: lomo continuo sin pecho ni patas delanteras, collar en la nuca, cola recogida y palomitas
+    cola_v = "M104 207C83 212 56 211 45 198C39 189 45 180 56 184"
     hc, head = head_bundle(face_front=False)
-    cont = contorno_torso(cola_d=cola_v, head_c=hc)
+    cont = contorno_torso(cola_d=cola_v, head_c=hc, torso_pts=TORSO_ESPALDA)
     palomitas = (
         f'<g id="palomitas">'
         f'<path d="M145 175L177 175L172 214L150 214Z" fill="{CREMA}" stroke="{PELO}" stroke-width="1.5" stroke-linejoin="round"/>'
@@ -575,11 +625,10 @@ def make_viendo():
     )
     cuerp = (
         f'<g id="cuerpo">'
-        f'{cuerpo_base()}'
-        f'<path d="M100 132L100 196" fill="none" stroke="{LUZ}" stroke-width="1.6" stroke-linecap="round"/>'
-        f'<g id="collar"><path d="M76 112Q100 122 124 112L124.5 117Q100 127 75.5 117Z" fill="#COLLAR"/></g>'
+        f'{cuerpo_espalda()}'
+        f'<g id="collar"><path d="M77 110.5Q100 115.5 123 110.5L123.5 115.5Q100 120.5 76.5 115.5Z" fill="#COLLAR"/></g>'
         f'{head}'
-        f'<g id="cola"><path d="{cola_v}" fill="none" stroke="{LUZ}" stroke-width="14.5" stroke-linecap="round"/><path d="{cola_v}" fill="none" stroke="{PELO}" stroke-width="12" stroke-linecap="round"/></g>'
+        f'<g id="cola"><path d="{cola_v}" fill="none" stroke="{LUZ_PATA}" stroke-width="14.8" stroke-linecap="round"/><path d="{cola_v}" fill="none" stroke="{PELO}" stroke-width="12" stroke-linecap="round"/></g>'
         f'</g>{palomitas}'
     )
     return wrap_svg(cont + cuerp)
@@ -609,11 +658,11 @@ def make_celebrando():
 
 
 def make_tapandose():
-    # Rediseño completo: orejitas bajas y ambas patitas redondeadas tapando los ojos suavemente
+    # Orejitas bajas y ambas patitas curvándose desde los hombros para tapar los ojos sin cortar el collar
     cola_t = "M146 196C166 193 176 175 170 156C167 146 168 136 177 132"
     hc, head = head_bundle(dx=0, dy=2, eye_mode="closed_only", mouth="purr", bashful_ears=True)
-    pata_l_d = "M76 154C61 134 59 102 68 78C72 70 84 70 89 78C93 85 90 98 85 114L87 156Z"
-    pata_r_d = "M124 154C139 134 141 102 132 78C128 70 116 70 111 78C107 85 110 98 115 114L113 156Z"
+    pata_l_d = "M73 134C60 124 55 104 60 83C63 72 75 69 86 73C94 76 96 84 91 91C85 97 80 106 82 130Z"
+    pata_r_d = "M127 134C140 124 145 104 140 83C137 72 125 69 114 73C106 76 104 84 109 91C115 97 120 106 118 130Z"
     extra_c = (
         f'<path d="{pata_l_d}" fill="{CONTORNO}" stroke="{CONTORNO}" stroke-width="4.5" stroke-linejoin="round"/>'
         f'<path d="{pata_r_d}" fill="{CONTORNO}" stroke="{CONTORNO}" stroke-width="4.5" stroke-linejoin="round"/>'
@@ -621,18 +670,18 @@ def make_tapandose():
     cont = contorno_torso(extra_groups=extra_c, cola_d=cola_t, head_c=hc)
     patas_arriba = (
         f'<g id="pata-izq">'
-        f'<path d="{pata_l_d}" fill="{PELO}" stroke="{LUZ}" stroke-width="1.6" stroke-linejoin="round"/>'
-        f'<path d="M73 76L75 82M82 75L81 81" fill="none" stroke="{LUZ}" stroke-width="1.3" stroke-linecap="round"/>'
+        f'<path d="{pata_l_d}" fill="{PELO}" stroke="{LUZ_PATA}" stroke-width="1.7" stroke-linejoin="round"/>'
+        f'<path d="M86 74L83 80M91 78L87 83" fill="none" stroke="{LUZ_PATA}" stroke-width="1.3" stroke-linecap="round"/>'
         f'</g>'
         f'<g id="pata-der">'
-        f'<path d="{pata_r_d}" fill="{PELO}" stroke="{LUZ}" stroke-width="1.6" stroke-linejoin="round"/>'
-        f'<path d="M127 76L125 82M118 75L119 81" fill="none" stroke="{LUZ}" stroke-width="1.3" stroke-linecap="round"/>'
+        f'<path d="{pata_r_d}" fill="{PELO}" stroke="{LUZ_PATA}" stroke-width="1.7" stroke-linejoin="round"/>'
+        f'<path d="M114 74L117 80M109 78L113 83" fill="none" stroke="{LUZ_PATA}" stroke-width="1.3" stroke-linecap="round"/>'
         f'</g>'
     )
     cuerp = (
         f'<g id="cuerpo">'
         f'<g id="cola"><path d="{cola_t}" fill="none" stroke="{PELO}" stroke-width="12.5" stroke-linecap="round" stroke-linejoin="round"/></g>'
-        f'{cuerpo_base()}{collar_std(dy=1)}{head}{patas_arriba}</g>'
+        f'{cuerpo_sentado_alzado(con_pecho=False)}{collar_std(dy=1)}{head}{patas_arriba}</g>'
     )
     return wrap_svg(cont + cuerp)
 
@@ -796,13 +845,15 @@ def make_fotografiando():
         f'</g>'
     )
     patas_cam = (
-        f'<g id="pata-izq"><path d="M77 148C70 158 67 170 71 180C73 184 79 183 81 178C83 172 84 162 87 152Z" fill="{PELO}" stroke="{CREMA}" stroke-width="1.1"/></g>'
-        f'<g id="pata-der"><path d="M123 148C130 158 133 170 129 180C127 184 121 183 119 178C117 172 116 162 113 152Z" fill="{PELO}" stroke="{CREMA}" stroke-width="1.1"/></g>'
+        f'<g id="pata-izq"><path d="M77 148C70 158 67 170 71 180C73 184 79 183 81 178C83 172 84 162 87 152Z" fill="{PELO}" stroke="{LUZ_PATA}" stroke-width="1.5" stroke-linejoin="round"/>'
+        f'<path d="M76 171L80.5 171M75.5 176L80 176" fill="none" stroke="{LUZ_PATA}" stroke-width="1.3" stroke-linecap="round"/></g>'
+        f'<g id="pata-der"><path d="M123 148C130 158 133 170 129 180C127 184 121 183 119 178C117 172 116 162 113 152Z" fill="{PELO}" stroke="{LUZ_PATA}" stroke-width="1.5" stroke-linejoin="round"/>'
+        f'<path d="M124 171L119.5 171M124.5 176L120 176" fill="none" stroke="{LUZ_PATA}" stroke-width="1.3" stroke-linecap="round"/></g>'
     )
     cuerp = (
         f'<g id="cuerpo">'
         f'<g id="cola"><path d="{COLA_STD}" fill="none" stroke="{PELO}" stroke-width="12.5" stroke-linecap="round" stroke-linejoin="round"/></g>'
-        f'{cuerpo_base()}{collar_std(bell=False)}{correa}{camara}{patas_cam}{head}</g>'
+        f'{cuerpo_sentado_alzado(con_pecho=False)}{collar_std(bell=False)}{correa}{camara}{patas_cam}{head}</g>'
     )
     return wrap_svg(cont + cuerp)
 
