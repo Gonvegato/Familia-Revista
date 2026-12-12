@@ -1,5 +1,6 @@
 package com.gonzalo.cian
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -43,8 +44,11 @@ import com.gonzalo.familia.LaFamilia
 import com.gonzalo.familia.MauFuera
 import com.gonzalo.familia.MauLugar
 import com.gonzalo.familia.Vibra
+import com.gonzalo.familia.tapaDestino
 import com.gonzalo.mau.Lugar
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 /**
@@ -52,7 +56,7 @@ import kotlin.math.roundToInt
  *  - Barra fija superior oscura (`Volver · Álbum · Editar · PDF`).
  *  - Apertura protagonista con portada en `MarcoPaspartu` tocable para cambiar o encuadrar (`EditorEncuadreFoto`).
  *  - Rejilla 01 «Las páginas» con `MiniaturaPagina`, arrastrar para reordenar y menú `⋯`.
- *  - Bloque 02 «Datos y carpeta» con modo sin conexión HD, enlace a Polaris, archivo y PDF.
+ *  - Bloque 02 «Datos y carpeta» con modo sin conexión HD, enlace a Polaris, Nova, duplicado, estilo global y PDF.
  */
 @Composable
 fun PantFicha(
@@ -62,6 +66,7 @@ fun PantFicha(
     onExportarPdf: (String) -> Unit,
     onAbrirDrive: () -> Unit,
     onHojearAlbum: (String) -> Unit = {},
+    onAbrirAlbum: (String) -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val vista = LocalView.current
@@ -77,9 +82,12 @@ fun PantFicha(
     var mostrarEncuadrarPortada by remember { mutableStateOf(false) }
     var mostrarDrivePortada by remember { mutableStateOf(false) }
     var mostrarEditarDatos by remember { mutableStateOf(false) }
+    var mostrarEstiloGlobal by remember { mutableStateOf(false) }
     var confirmarBorrar by remember { mutableStateOf(false) }
     var mostrarBorradorMagico by remember { mutableStateOf(false) }
     var callbackCarpetaBorrador by remember { mutableStateOf<((String, String) -> Unit)?>(null) }
+
+    BackHandler(enabled = mostrarDrivePortada) { mostrarDrivePortada = false }
 
     var modoOrdenar by remember { mutableStateOf(false) }
     var dragId by remember { mutableStateOf<String?>(null) }
@@ -96,6 +104,7 @@ fun PantFicha(
                 a.copy(
                     portadaDriveId = capa.driveId.ifBlank { a.portadaDriveId },
                     portadaLocal = capa.rutaLocal,
+                    portadaFam = capa.famHash.ifBlank { a.portadaFam },
                     encuadrePortada = EncuadreFoto(),
                 )
             )
@@ -118,6 +127,7 @@ fun PantFicha(
         mostrarEncuadrarPortada ||
         mostrarDrivePortada ||
         mostrarEditarDatos ||
+        mostrarEstiloGlobal ||
         confirmarBorrar ||
         mostrarBorradorMagico ||
         callbackCarpetaBorrador != null
@@ -128,15 +138,16 @@ fun PantFicha(
     }
 
     val totalFotos = paginas.sumOf { it.fotos.size }
-    val capaPortada = remember(album.portadaDriveId, album.portadaLocal, album.encuadrePortada) {
+    val capaPortada = remember(album.portadaDriveId, album.portadaLocal, album.portadaFam, album.encuadrePortada) {
         CapaFoto(
             id = "cover_${album.id}",
             driveId = album.portadaDriveId,
             rutaLocal = album.portadaLocal,
+            famHash = album.portadaFam,
             encuadre = album.encuadrePortada,
         )
     }
-    val tienePortada = album.portadaDriveId.isNotBlank() || album.portadaLocal.isNotBlank()
+    val tienePortada = album.portadaDriveId.isNotBlank() || album.portadaLocal.isNotBlank() || album.portadaFam.isNotBlank()
 
     Box(Modifier.fillMaxSize().background(Paper)) {
         Column(Modifier.fillMaxSize()) {
@@ -197,6 +208,7 @@ fun PantFicha(
                                     MarcoPaspartu(
                                         Modifier
                                             .size(116.dp, 154.dp)
+                                            .tapaDestino("alb_${album.id}")
                                             .clickable { mostrarMenuPortada = true },
                                         grosor = 5.dp,
                                     ) {
@@ -581,9 +593,41 @@ fun PantFicha(
                             MagLink(
                                 text = "Abrir Diario en Polaris",
                                 sub = "VER ESTE ÁLBUM JUNTO A TUS NOTAS Y LECTURAS DEL DÍA",
-                                onClick = { Hermanas.abrirDiarioPolaris(ctx) },
+                                onClick = {
+                                    Hermanas.abrirDiarioPolaris(ctx, RepositorioAltair.diaPrincipalAlbum(album.id))
+                                },
                             )
                         }
+                        MagLink(
+                            text = "Llevar crónica del álbum a Nova",
+                            sub = "COPIA TÍTULOS, NOTAS Y RUTA GPS EN MARKDOWN",
+                            onClick = {
+                                val cronica = RepositorioAltair.cronicaMarkdown(album.id)
+                                if (cronica.isNotBlank()) {
+                                    Hermanas.llevarCronicaANova(ctx, album.titulo, cronica)
+                                }
+                            },
+                        )
+                        if (paginas.isNotEmpty()) {
+                            MagLink(
+                                text = "Unificar papel y marco en todo el álbum",
+                                sub = "APLICA EL MISMO FONDO O MARCO A LAS ${paginas.size} PÁGINAS",
+                                onClick = { mostrarEstiloGlobal = true },
+                            )
+                        }
+                        MagLink(
+                            text = "Duplicar álbum",
+                            sub = "CREA UNA COPIA COMPLETA CON TODAS SUS PÁGINAS",
+                            onClick = {
+                                val copia = RepositorioAltair.duplicaAlbum(album.id)
+                                if (copia != null) {
+                                    Widgets.refrescarTodos(ctx)
+                                    AtajoAltair.pon(ctx)
+                                    Avisos.di("Copia creada: ${copia.titulo}")
+                                    onAbrirAlbum(copia.id)
+                                }
+                            },
+                        )
                         MagLink(
                             text = "Explorar carpeta en Google Drive",
                             sub = if (DriveAltair.disponible(ctx)) "SUBIDA AUTOMÁTICA ACTIVA" else "CONECTA DRIVE EN POLARIS → AJUSTES",
@@ -627,8 +671,14 @@ fun PantFicha(
                     scope.launch {
                         val cached = DriveAltair.descargaFotoCache(ctx, driveId, miniaturaUrl)
                         if (cached != null) {
+                            val fam = withContext(Dispatchers.IO) { DriveAltair.guardarEnFamiliaImg(cached) }
                             RepositorioAltair.album(album.id)?.let { latest ->
-                                RepositorioAltair.guardaAlbum(latest.copy(portadaLocal = cached.absolutePath))
+                                RepositorioAltair.guardaAlbum(
+                                    latest.copy(
+                                        portadaLocal = cached.absolutePath,
+                                        portadaFam = fam.ifBlank { latest.portadaFam },
+                                    )
+                                )
                             }
                         }
                     }
@@ -648,6 +698,24 @@ fun PantFicha(
                 RepositorioAltair.guardaAlbum(album.copy(encuadrePortada = enc))
             },
             alCerrar = { mostrarEncuadrarPortada = false },
+        )
+    }
+
+    if (mostrarEstiloGlobal) {
+        DialogoEstiloGlobalAlbum(
+            numPaginas = paginas.size,
+            onCerrar = { mostrarEstiloGlobal = false },
+            onAplicar = { nuevoFondo, nuevoMarco ->
+                mostrarEstiloGlobal = false
+                if (nuevoFondo != null || nuevoMarco != null) {
+                    val previas = RepositorioAltair.aplicarEstiloGlobalAlbum(album.id, nuevoFondo, nuevoMarco)
+                    Widgets.refrescarTodos(ctx)
+                    Avisos.di("Estilo unificado en ${previas.size} páginas") {
+                        previas.forEach { RepositorioAltair.guardaPagina(it) }
+                        Widgets.refrescarTodos(ctx)
+                    }
+                }
+            },
         )
     }
 
@@ -801,6 +869,53 @@ private fun DialogoEditarAlbum(
                     )
                 )
             }) { Text("GUARDAR", fontFamily = Body, fontWeight = FontWeight.Black, color = Acento) }
+        },
+        dismissButton = {
+            TextButton(onClick = onCerrar) { Text("Cancelar", fontFamily = Body, color = Muted) }
+        },
+    )
+}
+
+@Composable
+private fun DialogoEstiloGlobalAlbum(
+    numPaginas: Int,
+    onCerrar: () -> Unit,
+    onAplicar: (FondoPapel?, MarcoFoto?) -> Unit,
+) {
+    var selFondo by remember { mutableIntStateOf(0) }
+    var selMarco by remember { mutableIntStateOf(0) }
+    val opcionesFondo = remember { listOf("Mantener actual") + FondoPapel.entries.map { it.nombre } }
+    val opcionesMarco = remember { listOf("Mantener actual") + MarcoFoto.entries.map { it.nombre } }
+
+    AlertDialog(
+        onDismissRequest = onCerrar,
+        containerColor = Paper,
+        shape = esquina(4.dp),
+        title = { NombreConPunto("Estilo global", 24.sp, Charcoal) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Unifica el papel de fondo y el marco de todas las fotos en las $numPaginas páginas (con deshacer disponible).",
+                    fontFamily = Body, fontSize = 12.sp, lineHeight = 17.sp, color = Muted,
+                )
+                MagChoice(
+                    options = opcionesFondo,
+                    selected = selFondo,
+                    label = "Papel de fondo",
+                ) { selFondo = it }
+                MagChoice(
+                    options = opcionesMarco,
+                    selected = selMarco,
+                    label = "Marco de las fotos",
+                ) { selMarco = it }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val fondo = if (selFondo > 0) FondoPapel.entries[selFondo - 1] else null
+                val marco = if (selMarco > 0) MarcoFoto.entries[selMarco - 1] else null
+                onAplicar(fondo, marco)
+            }) { Text("APLICAR", fontFamily = Body, fontWeight = FontWeight.Black, color = Acento) }
         },
         dismissButton = {
             TextButton(onClick = onCerrar) { Text("Cancelar", fontFamily = Body, color = Muted) }

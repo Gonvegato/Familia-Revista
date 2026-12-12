@@ -88,25 +88,40 @@ fun RevistaAlbumes() {
     val cambios = com.gonzalo.familia.LaFamilia.cambios
     val ultimo = remember(cambios, Hermanas.version) { Hermanas.albumesCian().firstOrNull() } ?: return
     val altair = remember { Hermanas.instalada(ctx, Hermanas.PAQ_CIAN) }
+    val rutaPortada = remember(ultimo.portadaFam, cambios, Hermanas.version) {
+        if (ultimo.portadaFam.isBlank()) "" else com.gonzalo.familia.PortadasFamilia.archivo(ctx, ultimo.portadaFam)
+    }
+    val portadaUri = if (rutaPortada.isNotBlank()) "file://$rutaPortada" else ""
     Column(Modifier.fillMaxWidth()) {
         Spacer(Modifier.height(38.dp))
         Text("ÁLBUMES", color = ColGeneral, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp, modifier = Modifier.padding(bottom = 10.dp))
-        FitTitle(
-            ultimo.titulo, 30.sp, 33.sp, color = Charcoal, fontWeight = FontWeight.Bold,
-            modifier = Modifier.fillMaxWidth().clickable { if (altair) Hermanas.abrirEnAltair(ctx, ultimo.id, lector = true) }
-        )
-        val detalles = listOfNotNull(
-            ultimo.lugar.ifBlank { null },
-            ultimo.fechaTexto.ifBlank { null },
-            if (ultimo.totalPaginas > 0) "${ultimo.totalPaginas} ${if (ultimo.totalPaginas == 1) "página" else "páginas"}" else null,
-            if (ultimo.totalFotos > 0) "${ultimo.totalFotos} ${if (ultimo.totalFotos == 1) "foto" else "fotos"}" else null
-        ).joinToString(" · ")
-        if (detalles.isNotBlank()) Text(detalles, color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
-        if (altair) {
-            Text(
-                "Hojear en Altair →", color = ColGeneral, fontWeight = FontWeight.Bold, fontSize = 16.sp,
-                modifier = Modifier.padding(top = 10.dp).clickable { Hermanas.abrirEnAltair(ctx, ultimo.id, lector = true) }
-            )
+        Row(
+            Modifier.fillMaxWidth().clickable { if (altair) Hermanas.abrirEnAltair(ctx, ultimo.id, lector = true) },
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            if (portadaUri.isNotBlank()) {
+                ListCover(portadaUri, ultimo.titulo, 72.dp, 96.dp)
+            }
+            Column(Modifier.weight(1f)) {
+                FitTitle(
+                    ultimo.titulo, 28.sp, 31.sp, color = Charcoal, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                val detalles = listOfNotNull(
+                    ultimo.lugar.ifBlank { null },
+                    ultimo.fechaTexto.ifBlank { null },
+                    if (ultimo.totalPaginas > 0) "${ultimo.totalPaginas} ${if (ultimo.totalPaginas == 1) "página" else "páginas"}" else null,
+                    if (ultimo.totalFotos > 0) "${ultimo.totalFotos} ${if (ultimo.totalFotos == 1) "foto" else "fotos"}" else null
+                ).joinToString(" · ")
+                if (detalles.isNotBlank()) Text(detalles, color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
+                if (altair) {
+                    Text(
+                        "Hojear en Altair →", color = ColGeneral, fontWeight = FontWeight.Bold, fontSize = 16.sp,
+                        modifier = Modifier.padding(top = 10.dp).clickable { Hermanas.abrirEnAltair(ctx, ultimo.id, lector = true) }
+                    )
+                }
+            }
         }
     }
 }

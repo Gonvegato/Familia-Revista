@@ -84,7 +84,7 @@ class Toque(
 }
 
 /** Un álbum o sesión de fotos de Altair vinculado a un día. */
-data class AlbumDia(val id: String, val titulo: String, val lugar: String, val fotos: Int)
+data class AlbumDia(val id: String, val titulo: String, val lugar: String, val fotos: Int, val portada: String = "")
 
 /** Un día del diario: lo escrito y lo hecho. */
 class Dia(

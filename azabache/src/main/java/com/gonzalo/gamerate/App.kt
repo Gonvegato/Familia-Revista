@@ -1012,6 +1012,8 @@ private fun AppContenido(
             }
         }
     }
+    var diarioDiaPedido by remember { mutableStateOf<Long?>(null) }
+
     fun openPlay(k: Kind, p: Play) {
         if (k.id != section) section = k.id
         screen = if (pv) Screen.PartnerItem(k.id, p.id) else Screen.PlayDetail(p)
@@ -1034,7 +1036,17 @@ private fun AppContenido(
         if (Mode.viewP) { Mode.viewP = false; Mode.calP = false }
         val k = myKinds.find { it.id == a.getOrNull(1)?.toIntOrNull() } ?: GAMES
         if (a[0] == "home") go(0)
-        else if (a[0] == "diario") { if (a.getOrNull(1) == "todo") ponDiarioTodo(true) else diaryKind = k.id; go(4) }
+        else if (a[0] == "diario") {
+            when (a.getOrNull(1)) {
+                "todo" -> ponDiarioTodo(true)
+                "dia" -> {
+                    ponDiarioTodo(true)
+                    diarioDiaPedido = a.getOrNull(2)?.toLongOrNull()
+                }
+                else -> diaryKind = k.id
+            }
+            go(4)
+        }
         // El aviso del diario: a escribir lo de hoy
         else if (a[0] == "escribir") { go(4); escribiendo = Triple(today(), null, emptyList()) }
         else if (a[0] == "empezar") {
@@ -1252,7 +1264,9 @@ private fun AppContenido(
                                 aviso = { avisoDiario = true },
                                 abrirAlbum = { alb -> Hermanas.abrirEnAltair(ctx, alb.id) }
                             ),
-                            onBack = null
+                            onBack = null,
+                            diaInicial = diarioDiaPedido,
+                            alAbrirDiaInicial = { diarioDiaPedido = null },
                         )
                     }
                         else -> {

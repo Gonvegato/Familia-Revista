@@ -107,6 +107,7 @@ object Hermanas {
         val lugar: String,
         val fechaTexto: String,
         val tipo: String,
+        val portadaFam: String = "",
         val creadoEn: Long,
         val actualizadoEn: Long,
         val totalPaginas: Int,
@@ -118,18 +119,22 @@ object Hermanas {
         val colAlb = runCatching { com.gonzalo.familia.LaFamilia.coleccion("albumes") }.getOrNull() ?: return emptyList()
         val colPag = runCatching { com.gonzalo.familia.LaFamilia.coleccion("album_paginas") }.getOrNull()
         val pagPorAlb = colPag?.vivos().orEmpty().groupBy { it.texto("album") }
-        return colAlb.vivos()
+        val ctx = runCatching { com.gonzalo.familia.LaFamilia.contexto }.getOrNull()
+        val faltan = LinkedHashSet<String>()
+        val lista = colAlb.vivos()
             .filter { !it.si("arch") }
             .map { n ->
                 val pags = pagPorAlb[n.ref].orEmpty()
                 var totalFotos = 0
                 val dias = HashMap<Long, Int>()
+                var fam = n.texto("portadaFam")
                 for (p in pags) {
                     val fotosRaw = p.texto("fotos")
                     val arr = runCatching { JSONArray(fotosRaw) }.getOrNull() ?: continue
                     totalFotos += arr.length()
                     for (idx in 0 until arr.length()) {
                         val f = arr.optJSONObject(idx) ?: continue
+                        if (fam.isBlank()) fam = f.optString("fam").trim()
                         val tms = f.optLong("tms", 0L)
                         if (tms > 0L) {
                             val d = diaDe(tms, zona)
@@ -141,12 +146,16 @@ object Hermanas {
                 if (dias.isEmpty() && creado > 0L) {
                     dias[diaDe(creado, zona)] = totalFotos
                 }
+                if (ctx != null && fam.isNotBlank() && com.gonzalo.familia.PortadasFamilia.archivo(ctx, fam).isBlank()) {
+                    faltan += fam
+                }
                 AlbumCian(
                     id = n.ref,
                     titulo = n.texto("titulo").ifBlank { "Álbum sin título" },
                     lugar = n.texto("lugar"),
                     fechaTexto = n.texto("fecha"),
                     tipo = n.texto("tipo"),
+                    portadaFam = fam,
                     creadoEn = creado,
                     actualizadoEn = n.entero("act"),
                     totalPaginas = pags.size,
@@ -155,13 +164,28 @@ object Hermanas {
                 )
             }
             .sortedByDescending { it.actualizadoEn }
+        if (faltan.isNotEmpty()) {
+            com.gonzalo.familia.PortadasFamilia.baja(faltan) { enPantalla { version++ } }
+        }
+        return lista
     }
 
     fun albumesPorDia(zona: ZoneId = ZoneId.systemDefault()): Map<Long, List<AlbumDia>> {
+        val ctx = runCatching { com.gonzalo.familia.LaFamilia.contexto }.getOrNull()
         val out = HashMap<Long, ArrayList<AlbumDia>>()
         for (a in albumesCian(zona)) {
+            val ruta = if (ctx != null && a.portadaFam.isNotBlank()) {
+                com.gonzalo.familia.PortadasFamilia.archivo(ctx, a.portadaFam)
+            } else ""
+            val portadaUri = if (ruta.isNotBlank()) "file://$ruta" else ""
             for ((d, cnt) in a.fotosPorDia) {
-                out.getOrPut(d) { ArrayList() } += AlbumDia(a.id, a.titulo, a.lugar, maxOf(cnt, if (a.fotosPorDia.size == 1) a.totalFotos else cnt))
+                out.getOrPut(d) { ArrayList() } += AlbumDia(
+                    id = a.id,
+                    titulo = a.titulo,
+                    lugar = a.lugar,
+                    fotos = maxOf(cnt, if (a.fotosPorDia.size == 1) a.totalFotos else cnt),
+                    portada = portadaUri,
+                )
             }
         }
         return out

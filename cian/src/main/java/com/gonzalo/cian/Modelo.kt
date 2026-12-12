@@ -685,6 +685,7 @@ data class CapaFoto(
     val nombreArchivo: String = "",
     val rutaLocal: String = "",
     val miniaturaUrl: String = "",
+    val famHash: String = "",
     val hueco: Int = 0,
     val x: Float = -1f, // < 0 significa que sigue el hueco de la disposición
     val y: Float = -1f,
@@ -703,6 +704,7 @@ data class CapaFoto(
 ) {
     fun aMapa(): Map<String, Any?> = mapOf(
         "id" to id, "gd" to driveId, "n" to nombreArchivo, "l" to rutaLocal, "th" to miniaturaUrl,
+        "fam" to famHash,
         "h" to hueco, "x" to x.toDouble(), "y" to y.toDouble(),
         "w" to ancho.toDouble(), "ht" to alto.toDouble(), "r" to rotacion.toDouble(), "m" to marco,
         "ez" to encuadre.zoom.toDouble(), "ecx" to encuadre.cx.toDouble(), "ecy" to encuadre.cy.toDouble(),
@@ -719,6 +721,7 @@ data class CapaFoto(
             nombreArchivo = m["n"].comoTexto(),
             rutaLocal = m["l"].comoTexto(),
             miniaturaUrl = m["th"].comoTexto(),
+            famHash = m["fam"].comoTexto(),
             hueco = m["h"].comoLong().toInt(),
             x = (m["x"] as? Number)?.toFloat() ?: -1f,
             y = (m["y"] as? Number)?.toFloat() ?: -1f,
@@ -883,6 +886,7 @@ data class Album(
     val formato: FormatoAlbum = FormatoAlbum.VERTICAL,
     val portadaDriveId: String = "",
     val portadaLocal: String = "",
+    val portadaFam: String = "",
     val encuadrePortada: EncuadreFoto = EncuadreFoto(),
     val carpetaDriveId: String = "",
     val carpetaDriveRuta: String = "",
@@ -901,6 +905,7 @@ data class Album(
         "formato" to formato.id,
         "portadaGd" to portadaDriveId,
         "portadaLoc" to portadaLocal,
+        "portadaFam" to portadaFam,
         "pz" to encuadrePortada.zoom.toDouble(),
         "pcx" to encuadrePortada.cx.toDouble(),
         "pcy" to encuadrePortada.cy.toDouble(),
@@ -927,6 +932,7 @@ data class Album(
                 formato = FormatoAlbum.de(m["formato"].comoTexto()),
                 portadaDriveId = m["portadaGd"].comoTexto(),
                 portadaLocal = m["portadaLoc"].comoTexto(),
+                portadaFam = m["portadaFam"].comoTexto(),
                 encuadrePortada = EncuadreFoto(
                     zoom = ((m["pz"] as? Number)?.toFloat() ?: 1f).coerceIn(EncuadreFoto.ZOOM_MIN, EncuadreFoto.ZOOM_MAX),
                     cx = ((m["pcx"] as? Number)?.toFloat() ?: 0.5f).coerceIn(0f, 1f),

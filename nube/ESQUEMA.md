@@ -285,8 +285,8 @@ queda en el móvil.
 
 Los álbumes de viajes y recuerdos de Altair, sincronizados campo a campo (`m/<campo>`, `u`, `familia_sello/<col>`) para convivir entre tus dispositivos y dejar que Polaris los integre en la portada y el Diario (y que tu pareja pueda hojearlos en solo lectura).
 
-- `albumes/<id>`: `titulo`, `sub`, `lugar`, `fecha`, `tipo` (`viaje` / `dia` / `especial`), `formato` (`vertical` / `cuadrado` / `horizontal`), `portadaGd`, `portadaLoc`, `pz`/`pcx`/`pcy` (encuadre de portada), `dirGd`, `dirRuta`, `filtro`, `bandeja` (texto JSON con `CapaFoto`), `creado`, `act` y `arch` (archivado).
-- `album_paginas/<id>`: `album` (id del álbum), `orden`, `titulo`, `pie`, `disp` (diseño de página), `fondo`, `fondoC`, `marco`, `fotos` (JSON de fotos con `tms` = fecha EXIF en ms, `gps`/`lat`/`lon`, encuadre y filtro), `decos` (JSON de pegatinas y cintas), `textos` (JSON de bloques de texto), `ruta` (JSON de paradas de mapa GPS) y `act`.
+- `albumes/<id>`: `titulo`, `sub`, `lugar`, `fecha`, `tipo` (`viaje` / `dia` / `especial`), `formato` (`vertical` / `cuadrado` / `horizontal`), `portadaGd`, `portadaLoc`, `portadaFam` (hash de `familia_img`), `pz`/`pcx`/`pcy` (encuadre de portada), `dirGd`, `dirRuta`, `filtro`, `bandeja` (texto JSON con `CapaFoto`), `creado`, `act` y `arch` (archivado).
+- `album_paginas/<id>`: `album` (id del álbum), `orden`, `titulo`, `pie`, `disp` (diseño de página), `fondo`, `fondoC`, `marco`, `fotos` (JSON de fotos con `fam` = hash compartido en `familia_img`, `tms` = fecha EXIF en ms, `gps`/`lat`/`lon`, encuadre y filtro), `decos` (JSON de pegatinas y cintas), `textos` (JSON de bloques de texto), `ruta` (JSON de paradas de mapa GPS) y `act`.
 - `altair_config/drive`: `carpetaId`, `carpetaNombre`, `autoSubida`, `cacheAuto` y `cacheDirs` (JSON de carpetas de Drive con caché local de miniaturas).
 - `altair_config/preferencias`: `formato`, `marco`, `pdfAlta` y `pdfDrive`.
 

@@ -6,12 +6,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.gonzalo.familia.LaFamilia
+import com.gonzalo.familia.PortadasFamilia
 import com.gonzalo.familia.nucleo.Json
 import com.gonzalo.familia.nucleo.RedJava
 import com.gonzalo.familia.nucleo.comoTexto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.util.Locale
 
 /**
  * Álbumes de tu pareja en solo lectura usando `/users/<uid>/partner` y `LaFamilia.ajena(partnerUid, col)`.
@@ -70,6 +70,7 @@ object ParejaAltair {
         if (pUid != uid || (nombre.isNotBlank() && nombre != usuario)) {
             guardar(ctx, pUid, nombre)
         }
+        asegurarImagenesPareja(ctx, pUid)
     }
 
     /** Vincula a tu pareja por nombre de usuario (igual que Polaris → Ajustes → Cuenta). */
@@ -91,6 +92,7 @@ object ParejaAltair {
             LaFamilia.ajena(pUid, "albumes")
             LaFamilia.ajena(pUid, "album_paginas")
             LaFamilia.familia.sincroniza()
+            asegurarImagenesPareja(ctx, pUid)
         }
         norm
     }
@@ -103,12 +105,45 @@ object ParejaAltair {
         guardar(ctx, "", "")
     }
 
+    fun asegurarImagenesPareja(ctx: Context, pUid: String = uid) {
+        if (pUid.isBlank()) return
+        val faltan = LinkedHashSet<String>()
+        runCatching {
+            for (alb in albumesPareja()) {
+                if (alb.portadaFam.isNotBlank() && PortadasFamilia.archivo(ctx, alb.portadaFam).isBlank()) {
+                    faltan += alb.portadaFam
+                }
+                for (f in alb.fotosBandeja) {
+                    if (f.famHash.isNotBlank() && PortadasFamilia.archivo(ctx, f.famHash).isBlank()) faltan += f.famHash
+                }
+                for (pag in paginasParejaDe(alb.id)) {
+                    for (f in pag.fotos) {
+                        if (f.famHash.isNotBlank() && PortadasFamilia.archivo(ctx, f.famHash).isBlank()) faltan += f.famHash
+                    }
+                }
+            }
+        }
+        if (faltan.isNotEmpty()) {
+            PortadasFamilia.baja(faltan, deUid = pUid) { version++ }
+        }
+    }
+
+    private fun limpiaFotoPareja(f: CapaFoto): CapaFoto =
+        f.copy(driveId = "", rutaLocal = "", miniaturaUrl = "")
+
+    private fun limpiaAlbumPareja(a: Album): Album =
+        a.copy(
+            portadaDriveId = "",
+            portadaLocal = "",
+            fotosBandeja = a.fotosBandeja.map(::limpiaFotoPareja),
+        )
+
     fun albumesPareja(): List<Album> {
         val pUid = uid
         if (pUid.isBlank()) return emptyList()
         return runCatching {
             LaFamilia.ajena(pUid, "albumes").vivos()
-                .map { Album.desdeCamposCuenta(it.ref, it.campos) }
+                .map { limpiaAlbumPareja(Album.desdeCamposCuenta(it.ref, it.campos)) }
                 .filter { !it.archivado }
                 .sortedByDescending { it.actualizadoEn }
         }.getOrDefault(emptyList())
@@ -119,7 +154,7 @@ object ParejaAltair {
         if (pUid.isBlank()) return null
         return runCatching {
             LaFamilia.ajena(pUid, "albumes").nodo(albumId)?.takeIf { !it.borrado }
-                ?.let { Album.desdeCamposCuenta(it.ref, it.campos) }
+                ?.let { limpiaAlbumPareja(Album.desdeCamposCuenta(it.ref, it.campos)) }
         }.getOrNull()
     }
 
@@ -128,7 +163,10 @@ object ParejaAltair {
         if (pUid.isBlank()) return emptyList()
         return runCatching {
             LaFamilia.ajena(pUid, "album_paginas").vivos()
-                .map { PaginaAlbum.desdeCamposCuenta(it.ref, it.campos) }
+                .map { pag ->
+                    val p = PaginaAlbum.desdeCamposCuenta(pag.ref, pag.campos)
+                    p.copy(fotos = p.fotos.map(::limpiaFotoPareja))
+                }
                 .filter { it.albumId == albumId }
                 .sortedBy { it.orden }
         }.getOrDefault(emptyList())

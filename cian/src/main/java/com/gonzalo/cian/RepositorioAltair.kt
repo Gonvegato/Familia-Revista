@@ -10,8 +10,20 @@ import java.text.Normalizer
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
+
+enum class OrdenAlbum(val id: String, val etiqueta: String) {
+    RECIENTES("recientes", "Recientes"),
+    FECHA("fecha", "Creación"),
+    AZ("az", "A–Z"),
+    FOTOS("fotos", "Más fotos");
+
+    companion object {
+        fun de(id: String): OrdenAlbum = entries.firstOrNull { it.id == id } ?: RECIENTES
+    }
+}
 
 data class CarpetaCacheDrive(val id: String, val nombre: String, val ruta: String)
 
@@ -83,6 +95,7 @@ object RepositorioAltair {
             formato = formato,
             portadaDriveId = primera?.driveId.orEmpty(),
             portadaLocal = primera?.rutaLocal.orEmpty(),
+            portadaFam = primera?.famHash.orEmpty(),
             carpetaDriveId = carpetaDriveId,
             carpetaDriveRuta = carpetaDriveRuta,
             fotosBandeja = fotosBandeja,
@@ -121,6 +134,7 @@ object RepositorioAltair {
     private fun claveFoto(f: CapaFoto): String = when {
         f.driveId.isNotBlank() -> "gd:${f.driveId}"
         f.rutaLocal.isNotBlank() -> "loc:${f.rutaLocal}"
+        f.famHash.isNotBlank() -> "fam:${f.famHash}"
         else -> "id:${f.id}"
     }
 
@@ -165,8 +179,12 @@ object RepositorioAltair {
         colPaginas.pon(act.id, act.aCamposCuenta())
         album(pagina.albumId)?.let { alb ->
             val primeraFoto = act.fotos.firstOrNull()
-            val nuevoAlb = if (alb.portadaDriveId.isBlank() && alb.portadaLocal.isBlank() && primeraFoto != null) {
-                alb.copy(portadaDriveId = primeraFoto.driveId, portadaLocal = primeraFoto.rutaLocal)
+            val nuevoAlb = if (alb.portadaDriveId.isBlank() && alb.portadaLocal.isBlank() && alb.portadaFam.isBlank() && primeraFoto != null) {
+                alb.copy(portadaDriveId = primeraFoto.driveId, portadaLocal = primeraFoto.rutaLocal, portadaFam = primeraFoto.famHash)
+            } else if (alb.portadaFam.isBlank() && primeraFoto != null && primeraFoto.famHash.isNotBlank() &&
+                (alb.portadaDriveId == primeraFoto.driveId || alb.portadaLocal == primeraFoto.rutaLocal)
+            ) {
+                alb.copy(portadaFam = primeraFoto.famHash)
             } else alb
             guardaAlbum(nuevoAlb)
         }
@@ -504,5 +522,136 @@ object RepositorioAltair {
         val lista = albumes()
         val pags = lista.associate { it.id to paginasDe(it.id) }
         return recuerdosEnLista(lista, pags, hoy, zona)
+    }
+
+    fun ordenarAlbumes(
+        lista: List<Album>,
+        orden: OrdenAlbum,
+        paginasPorAlbum: Map<String, List<PaginaAlbum>> = emptyMap(),
+    ): List<Album> = when (orden) {
+        OrdenAlbum.RECIENTES -> lista.sortedByDescending { it.actualizadoEn }
+        OrdenAlbum.FECHA -> lista.sortedByDescending { it.creadoEn }
+        OrdenAlbum.AZ -> lista.sortedWith(compareBy({ normalizaTextoBusqueda(it.titulo) }, { -it.actualizadoEn }))
+        OrdenAlbum.FOTOS -> lista.sortedByDescending { alb ->
+            val nPags = paginasPorAlbum[alb.id]?.sumOf { it.fotos.size }
+                ?: paginasDe(alb.id).sumOf { it.fotos.size }
+            maxOf(nPags, alb.fotosBandeja.size)
+        }
+    }
+
+    fun diaPrincipalAlbum(albumId: String, zona: ZoneId = ZoneId.systemDefault()): Long? {
+        val alb = album(albumId) ?: return null
+        val pags = paginasDe(albumId)
+        val ts = (pags.flatMap { it.fotos } + alb.fotosBandeja)
+            .map { it.fechaExifMs }
+            .filter { it > 0L }
+            .minOrNull()
+            ?: alb.creadoEn.takeIf { it > 0L }
+            ?: return null
+        return Instant.ofEpochMilli(ts).atZone(zona).toLocalDate().toEpochDay()
+    }
+
+    fun cronicaMarkdownDesde(album: Album, paginas: List<PaginaAlbum>): String = buildString {
+        appendLine("# ${album.titulo}")
+        if (album.subtitulo.isNotBlank()) appendLine("*${album.subtitulo}*")
+        val meta = listOf(album.lugar, album.fechaTexto).filter { it.isNotBlank() }.joinToString(" · ")
+        if (meta.isNotBlank()) appendLine(meta)
+        val paradas = paginas.flatMap { it.paradasRuta }
+        if (paradas.isNotEmpty()) {
+            val km = distanciaTotalKm(paradas)
+            val rutaTxt = paradas.joinToString(" → ") { it.nombre }
+            appendLine()
+            append("Ruta: $rutaTxt")
+            if (km > 0) append(" ($km km)")
+            appendLine()
+        }
+        paginas.forEachIndexed { idx, p ->
+            val notas = p.textos.map { it.texto.trim() }.filter { it.isNotBlank() }
+            if (p.titulo.isBlank() && p.pie.isBlank() && notas.isEmpty()) return@forEachIndexed
+            appendLine()
+            val tit = p.titulo.ifBlank { "Página ${idx + 1}" }
+            appendLine("## ${idx + 1}. $tit")
+            if (p.pie.isNotBlank()) appendLine(p.pie)
+            notas.forEach { n -> appendLine("- $n") }
+        }
+    }.trim()
+
+    fun cronicaMarkdown(albumId: String): String {
+        val alb = album(albumId) ?: return ""
+        return cronicaMarkdownDesde(alb, paginasDe(albumId))
+    }
+
+    fun duplicaAlbum(albumId: String): Album? {
+        val orig = album(albumId) ?: return null
+        val nuevoId = "alb_" + UUID.randomUUID().toString().replace("-", "").take(10)
+        val ahora = System.currentTimeMillis()
+        val copia = orig.copy(
+            id = nuevoId,
+            titulo = "${orig.titulo} (copia)",
+            creadoEn = ahora,
+            actualizadoEn = ahora,
+            archivado = false,
+        )
+        colAlbumes.pon(copia.id, copia.aCamposCuenta())
+        paginasDe(albumId).forEachIndexed { idx, pag ->
+            val pId = "pag_" + UUID.randomUUID().toString().replace("-", "").take(10)
+            val pCopia = pag.copy(id = pId, albumId = nuevoId, orden = idx, actualizadaEn = ahora)
+            colPaginas.pon(pCopia.id, pCopia.aCamposCuenta())
+        }
+        return copia
+    }
+
+    fun aplicarEstiloGlobalAlbum(
+        albumId: String,
+        nuevoFondo: FondoPapel? = null,
+        nuevoMarco: MarcoFoto? = null,
+    ): List<PaginaAlbum> {
+        val previas = paginasDe(albumId)
+        val ahora = System.currentTimeMillis()
+        previas.forEach { p ->
+            val p2 = p.copy(
+                fondo = nuevoFondo ?: p.fondo,
+                marcoPorDefecto = nuevoMarco ?: p.marcoPorDefecto,
+                fotos = if (nuevoMarco != null) p.fotos.map { it.copy(marco = "") } else p.fotos,
+                actualizadaEn = ahora,
+            )
+            colPaginas.pon(p2.id, p2.aCamposCuenta())
+        }
+        album(albumId)?.let { guardaAlbum(it) }
+        return previas
+    }
+
+    fun sugerirPieExifPagina(
+        pagina: PaginaAlbum,
+        paradasAlbum: List<ParadaRuta> = emptyList(),
+        zona: ZoneId = ZoneId.systemDefault(),
+    ): String {
+        val fotos = pagina.fotos
+        if (fotos.isEmpty()) return ""
+        val fechas = fotos.mapNotNull { f ->
+            if (f.fechaExifMs <= 0L) null
+            else Instant.ofEpochMilli(f.fechaExifMs).atZone(zona).toLocalDate()
+        }.distinct().sorted()
+        val es = Locale("es", "ES")
+        val fmtLargo = DateTimeFormatter.ofPattern("d MMM yyyy", es)
+        val fmtCorto = DateTimeFormatter.ofPattern("d MMM", es)
+        val fechaTxt = when {
+            fechas.isEmpty() -> ""
+            fechas.size == 1 -> fechas.first().format(fmtLargo)
+            fechas.first().month == fechas.last().month && fechas.first().year == fechas.last().year ->
+                "${fechas.first().dayOfMonth}–${fechas.last().format(fmtLargo)}"
+            fechas.first().year == fechas.last().year ->
+                "${fechas.first().format(fmtCorto)} – ${fechas.last().format(fmtLargo)}"
+            else -> "${fechas.first().format(fmtLargo)} – ${fechas.last().format(fmtLargo)}"
+        }
+        val etapas = (pagina.paradasRuta + paradasAlbum).distinctBy { it.nombre }
+        val fotoGps = fotos.firstOrNull { it.tieneGps }
+        val etapaTxt = if (fotoGps != null) {
+            etapas.filter { it.tieneCoords }
+                .minByOrNull { distanciaKm(fotoGps.lat.toDouble(), fotoGps.lon.toDouble(), it.lat.toDouble(), it.lon.toDouble()) }
+                ?.takeIf { distanciaKm(fotoGps.lat.toDouble(), fotoGps.lon.toDouble(), it.lat.toDouble(), it.lon.toDouble()) <= 15.0 }
+                ?.nombre.orEmpty()
+        } else ""
+        return listOf(etapaTxt, fechaTxt).filter { it.isNotBlank() }.joinToString(" · ")
     }
 }

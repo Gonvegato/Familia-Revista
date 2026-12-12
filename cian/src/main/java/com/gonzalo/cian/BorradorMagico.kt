@@ -226,7 +226,7 @@ private fun persistePaginasBorrador(
     }
 
     val primerasCandidatas = nuevas.flatMap { it.fotos }.firstOrNull()
-    val usarPortadaNueva = (todasVacias || album.portadaDriveId.isBlank()) && primerasCandidatas != null
+    val usarPortadaNueva = (todasVacias || (album.portadaDriveId.isBlank() && album.portadaFam.isBlank())) && primerasCandidatas != null
 
     val paginasFinales = if (baseOrden == nuevas.first().orden) {
         nuevas
@@ -239,6 +239,7 @@ private fun persistePaginasBorrador(
         filtroAlbum = filtroElegido,
         portadaDriveId = if (usarPortadaNueva) primerasCandidatas!!.driveId else album.portadaDriveId,
         portadaLocal = if (usarPortadaNueva) primerasCandidatas!!.rutaLocal else album.portadaLocal,
+        portadaFam = if (usarPortadaNueva && primerasCandidatas!!.famHash.isNotBlank()) primerasCandidatas.famHash else album.portadaFam,
     )
     RepositorioAltair.guardaAlbum(albAct)
     return paginasFinales
@@ -275,7 +276,9 @@ suspend fun generarBorradorDesdeCapas(
                     } else null
             }
         val meta = local?.let { leerMetadatosExif(it) } ?: MetadatosExifFoto()
+        val famH = capaBase.famHash.ifBlank { DriveAltair.guardarEnFamiliaImg(local) }
         val capaFinal = capaBase.copy(
+            famHash = famH,
             fechaExifMs = if (capaBase.fechaExifMs > 0L) capaBase.fechaExifMs else meta.fechaMs,
             tieneGps = capaBase.tieneGps || meta.tieneGps,
             lat = if (capaBase.tieneGps) capaBase.lat else meta.lat,
@@ -336,6 +339,7 @@ suspend fun generarBorradorDesdeDrive(
             nombreArchivo = arch.nombre,
             rutaLocal = fullLocal?.absolutePath.orEmpty(),
             miniaturaUrl = arch.miniatura,
+            famHash = DriveAltair.guardarEnFamiliaImg(fullLocal ?: local),
             fechaExifMs = meta.fechaMs,
             tieneGps = meta.tieneGps,
             lat = meta.lat,

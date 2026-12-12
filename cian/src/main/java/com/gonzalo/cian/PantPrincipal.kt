@@ -1,14 +1,18 @@
 package com.gonzalo.cian
 
+import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
@@ -26,6 +30,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
@@ -37,12 +42,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.gonzalo.familia.BusquedasRecientes
+import com.gonzalo.familia.CapaBuscar
 import com.gonzalo.familia.LaFamilia
 import com.gonzalo.familia.Origen
+import com.gonzalo.familia.PestanasPager
 import com.gonzalo.familia.Vibra
 import com.gonzalo.familia.apareceSegun
+import com.gonzalo.familia.filaDe
 import com.gonzalo.familia.pasoDePagina
 import com.gonzalo.familia.pulsable
+import com.gonzalo.familia.tapaDe
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.time.LocalDate
@@ -53,8 +63,8 @@ import java.util.Locale
 /**
  * Pantalla principal de Altair — calco exacto de `marfil/Secciones.kt` y `marfil/PantInicio.kt`:
  *  - Cabecera plegable con `NestedScrollConnection` (`BUSCAR · + AÑADIR · fecha · ⚙` y `ALTAIR.` a 64 sp).
- *  - Una sola fila de pestañas (`PestanasPaginas`) + `HorizontalPager` con `pasoDePagina` y `Vibra.tic`.
- *  - Búsqueda profunda (título, lugar, notas, etiquetas y rutas GPS), recuerdos de hoy y álbumes de tu pareja.
+ *  - Una sola fila de pestañas (`PestanasPager`) + `HorizontalPager` con `pasoDePagina` y `Vibra.tic`.
+ *  - Búsqueda profunda (`CapaBuscar`), ordenación persistente, recuerdos de hoy y álbumes de tu pareja.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -67,6 +77,7 @@ fun PantPrincipal(
     onAbrirPagina: (albumId: String, paginaId: String) -> Unit = { id, _ -> onAbrirAlbum(id) },
     onHojearAlbum: (String) -> Unit = onAbrirAlbum,
     onHojearPareja: (String) -> Unit = {},
+    fichaAbierta: Boolean = false,
     abrirCrearInicial: Boolean = false,
     onCrearInicialConsumido: () -> Unit = {},
 ) {
@@ -95,8 +106,15 @@ fun PantPrincipal(
 
     var mostrarCrear by remember { mutableStateOf(false) }
     var mostrarBuscar by remember { mutableStateOf(false) }
+    var aperturaBusca by remember { mutableIntStateOf(0) }
+    val sitioBuscar = remember { arrayOfNulls<LayoutCoordinates>(1) }
     var mostrarArchivados by remember { mutableStateOf(false) }
-    var consulta by remember { mutableStateOf("") }
+    val prefsUi = remember(ctx) { ctx.getSharedPreferences("altair_ui", Context.MODE_PRIVATE) }
+    var ordenAlbum by remember {
+        mutableStateOf(OrdenAlbum.de(prefsUi.getString("orden_albumes", OrdenAlbum.RECIENTES.id).orEmpty()))
+    }
+
+    BackHandler(enabled = mostrarCrear && !fichaAbierta) { mostrarCrear = false }
 
     LaunchedEffect(abrirCrearInicial) {
         if (abrirCrearInicial) {
@@ -136,10 +154,14 @@ fun PantPrincipal(
                 if (plegado > 0f) {
                     NombreConPunto("Altair", 22.sp, t.cabeceraTinta, Modifier.apareceSegun(plegado).padding(end = 14.dp))
                 }
-                EnlaceRevista("Buscar", color = t.cabeceraTinta.copy(alpha = 0.78f)) {
+                EnlaceRevista(
+                    "Buscar",
+                    modifier = Modifier.onGloballyPositioned { sitioBuscar[0] = it },
+                    color = t.cabeceraTinta.copy(alpha = 0.78f),
+                ) {
                     Vibra.clic(vista)
-                    mostrarBuscar = !mostrarBuscar
-                    if (!mostrarBuscar) consulta = ""
+                    aperturaBusca++
+                    mostrarBuscar = true
                 }
                 EnlaceRevista("+ Añadir", Modifier.padding(start = 14.dp), color = t.acentoBrillante) {
                     Vibra.clic(vista)
@@ -178,109 +200,148 @@ fun PantPrincipal(
             }
         }
 
-        if (mostrarBuscar) {
+        PestanasPager(
+            nombres = listOf("Portada", "Álbumes", "Viajes", "Días", "Carrete"),
+            pager = pagerState,
+            cuentas = listOf(null, todos.size, viajes.size, dias.size, null),
+            fondo = t.papel,
+            tinta = t.tinta,
+            acento = t.acento,
+            sobreAcento = t.sobreAcento,
+            letra = Cuerpo,
+            cifras = Grotesca,
+            filete = t.tinta,
+            onSel = { idx -> scope.launch { pagerState.animateScrollToPage(idx) } },
+        )
+
+        // Banner si hay actualización nueva lista en Google Drive
+        val nuevaVer = Actualizador.nueva
+        if (nuevaVer != null) {
             Row(
-                Modifier.fillMaxWidth().background(t.crudo).padding(horizontal = 20.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                Modifier.fillMaxWidth().background(t.acento).clickable { Actualizador.instalarAhora(ctx) }
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.weight(1f)) {
-                    CampoRevista("Buscar", consulta, "Título, lugar, notas, etiquetas o ruta…") { consulta = it }
-                }
-                EnlaceRevista("Cerrar", acento = true, modifier = Modifier.padding(bottom = 10.dp)) {
-                    consulta = ""; mostrarBuscar = false
-                }
+                Text("NUEVA VERSIÓN LISTA: ${nuevaVer.nombre}", fontFamily = Cuerpo, fontWeight = FontWeight.Black, fontSize = 11.sp, color = t.sobreAcento, letterSpacing = 0.8.sp)
+                Text("INSTALAR →", fontFamily = Cuerpo, fontWeight = FontWeight.Black, fontSize = 11.sp, color = t.sobreAcento)
             }
-            Filete(1.dp)
         }
 
-        val resultadosBusqueda = remember(todos, consulta, cambios) {
-            if (consulta.isBlank()) emptyList() else RepositorioAltair.buscar(consulta)
-        }
-
-        if (consulta.isNotBlank()) {
-            LazyColumn(
-                Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp).navigationBarsPadding(),
-                contentPadding = PaddingValues(top = 14.dp, bottom = 28.dp),
-            ) {
-                item {
-                    AntetituloEditorial("BÚSQUEDA", "${resultadosBusqueda.size} resultados para «${consulta.trim()}»")
-                }
-                if (resultadosBusqueda.isEmpty()) {
-                    item {
-                        Text(
-                            "No hay coincidencias en álbumes, notas, etiquetas, fotos ni rutas.",
-                            fontFamily = EditorialSerif, fontSize = 17.sp, color = t.apagado,
-                            modifier = Modifier.padding(top = 18.dp),
-                        )
-                    }
-                } else {
-                    itemsIndexed(resultadosBusqueda, key = { idx, r -> "${r.album.id}_${r.paginaId}_$idx" }) { idx, res ->
-                        FilaAlbumEditorial(
-                            numero = "%02d".format(idx + 1),
-                            album = res.album,
-                            numPaginas = RepositorioAltair.paginasDe(res.album.id).size,
-                            tokenDrive = tokenDrive,
-                            detalleExtra = res.detalleCoincidencia,
-                            onClick = {
-                                if (res.paginaId != null) onAbrirPagina(res.album.id, res.paginaId)
-                                else onAbrirAlbum(res.album.id)
-                            },
-                        )
-                        Filete(1.dp, t.linea)
-                    }
-                }
-            }
-        } else {
-            PestanasPaginas(
-                nombres = listOf("Portada", "Álbumes", "Viajes", "Días", "Carrete"),
-                contadores = listOf(null, todos.size, viajes.size, dias.size, null),
-                seleccionada = pagerState.currentPage,
-                onElegir = { idx -> scope.launch { pagerState.animateScrollToPage(idx) } },
-            )
-
-            // Banner si hay actualización nueva lista en Google Drive
-            val nuevaVer = Actualizador.nueva
-            if (nuevaVer != null) {
-                Row(
-                    Modifier.fillMaxWidth().background(t.acento).clickable { Actualizador.instalarAhora(ctx) }
-                        .padding(horizontal = 20.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("NUEVA VERSIÓN LISTA: ${nuevaVer.nombre}", fontFamily = Cuerpo, fontWeight = FontWeight.Black, fontSize = 11.sp, color = t.sobreAcento, letterSpacing = 0.8.sp)
-                    Text("INSTALAR →", fontFamily = Cuerpo, fontWeight = FontWeight.Black, fontSize = 11.sp, color = t.sobreAcento)
-                }
-            }
-
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                flingBehavior = pasoDePagina(pagerState),
-            ) { page ->
-                when (page) {
-                    0 -> PaginaPortada(
-                        albumes = todos,
-                        archivadosCount = archivados.size,
-                        parejaVer = parejaVer,
-                        tokenDrive = tokenDrive,
-                        onCrear = { mostrarCrear = true },
-                        onAbrir = onAbrirAlbum,
-                        onEditar = onEditarAlbum,
-                        onExportar = onExportarAlbum,
-                        onHojear = onHojearAlbum,
-                        onHojearPareja = onHojearPareja,
-                        onVerTodos = { scope.launch { pagerState.animateScrollToPage(1) } },
-                        onVerArchivados = { mostrarArchivados = true },
-                    )
-                    1 -> ListaAlbumesPagina("Álbumes · ${todos.size}", todos, archivados.size, tokenDrive, onAbrirAlbum, onCrear = { mostrarCrear = true }, onVerArchivados = { mostrarArchivados = true })
-                    2 -> ListaAlbumesPagina("Viajes · ${viajes.size}", viajes, 0, tokenDrive, onAbrirAlbum, onCrear = { mostrarCrear = true })
-                    3 -> ListaAlbumesPagina("Días chulos · ${dias.size}", dias, 0, tokenDrive, onAbrirAlbum, onCrear = { mostrarCrear = true })
-                    4 -> PaginaCarreteResumen(onAbrirDrive = onAbrirDrive)
-                }
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            flingBehavior = pasoDePagina(pagerState),
+        ) { page ->
+            when (page) {
+                0 -> PaginaPortada(
+                    albumes = todos,
+                    archivadosCount = archivados.size,
+                    parejaVer = parejaVer,
+                    tokenDrive = tokenDrive,
+                    onCrear = { mostrarCrear = true },
+                    onAbrir = onAbrirAlbum,
+                    onEditar = onEditarAlbum,
+                    onExportar = onExportarAlbum,
+                    onHojear = onHojearAlbum,
+                    onHojearPareja = onHojearPareja,
+                    onVerTodos = { scope.launch { pagerState.animateScrollToPage(1) } },
+                    onVerArchivados = { mostrarArchivados = true },
+                )
+                1 -> ListaAlbumesPagina(
+                    tituloSeccion = "Álbumes · ${todos.size}",
+                    albumes = todos,
+                    archivadosCount = archivados.size,
+                    tokenDrive = tokenDrive,
+                    orden = ordenAlbum,
+                    onCambiarOrden = { nuevo ->
+                        ordenAlbum = nuevo
+                        prefsUi.edit().putString("orden_albumes", nuevo.id).apply()
+                    },
+                    onAbrir = onAbrirAlbum,
+                    onCrear = { mostrarCrear = true },
+                    onVerArchivados = { mostrarArchivados = true },
+                )
+                2 -> ListaAlbumesPagina(
+                    tituloSeccion = "Viajes · ${viajes.size}",
+                    albumes = viajes,
+                    archivadosCount = 0,
+                    tokenDrive = tokenDrive,
+                    orden = ordenAlbum,
+                    onCambiarOrden = { nuevo ->
+                        ordenAlbum = nuevo
+                        prefsUi.edit().putString("orden_albumes", nuevo.id).apply()
+                    },
+                    onAbrir = onAbrirAlbum,
+                    onCrear = { mostrarCrear = true },
+                )
+                3 -> ListaAlbumesPagina(
+                    tituloSeccion = "Días chulos · ${dias.size}",
+                    albumes = dias,
+                    archivadosCount = 0,
+                    tokenDrive = tokenDrive,
+                    orden = ordenAlbum,
+                    onCambiarOrden = { nuevo ->
+                        ordenAlbum = nuevo
+                        prefsUi.edit().putString("orden_albumes", nuevo.id).apply()
+                    },
+                    onAbrir = onAbrirAlbum,
+                    onCrear = { mostrarCrear = true },
+                )
+                4 -> PaginaCarreteResumen(onAbrirDrive = onAbrirDrive)
             }
         }
     }
+
+        if (mostrarBuscar) {
+            CapaBuscar(
+                desde = { sitioBuscar[0]?.boundsInRoot() },
+                apertura = aperturaBusca,
+                pista = "Título, lugar, notas, etiquetas o ruta…",
+                papel = t.papel,
+                tinta = t.tinta,
+                acento = t.acento,
+                gris = t.apagado,
+                letra = Cuerpo,
+                bloqueado = fichaAbierta,
+                alCerrado = { mostrarBuscar = false },
+            ) { q ->
+                val resultadosBusqueda = remember(todos, q, cambios) { RepositorioAltair.buscar(q) }
+                LazyColumn(
+                    Modifier.fillMaxSize().padding(horizontal = 20.dp).navigationBarsPadding(),
+                    contentPadding = PaddingValues(top = 14.dp, bottom = 28.dp),
+                ) {
+                    item {
+                        AntetituloEditorial("BÚSQUEDA", "${resultadosBusqueda.size} resultados para «${q.trim()}»")
+                    }
+                    if (resultadosBusqueda.isEmpty()) {
+                        item {
+                            Text(
+                                "No hay coincidencias en álbumes, notas, etiquetas, fotos ni rutas.",
+                                fontFamily = EditorialSerif, fontSize = 17.sp, color = t.apagado,
+                                modifier = Modifier.padding(top = 18.dp),
+                            )
+                        }
+                    } else {
+                        itemsIndexed(resultadosBusqueda, key = { idx, r -> "${r.album.id}_${r.paginaId}_$idx" }) { idx, res ->
+                            FilaAlbumEditorial(
+                                numero = "%02d".format(idx + 1),
+                                album = res.album,
+                                numPaginas = RepositorioAltair.paginasDe(res.album.id).size,
+                                tokenDrive = tokenDrive,
+                                detalleExtra = res.detalleCoincidencia,
+                                onClick = {
+                                    BusquedasRecientes.apunta(ctx, q)
+                                    if (res.paginaId != null) onAbrirPagina(res.album.id, res.paginaId)
+                                    else onAbrirAlbum(res.album.id)
+                                },
+                            )
+                            Filete(1.dp, t.linea)
+                        }
+                    }
+                }
+            }
+        }
 
         if (mostrarCrear) {
             CrearAlbumWizard(
@@ -429,6 +490,7 @@ private fun PaginaPortada(
                         numPaginas = ParejaAltair.paginasParejaDe(alb.id).size,
                         tokenDrive = tokenDrive,
                         detalleExtra = "Solo lectura · de $nombrePareja",
+                        claveVuelo = null,
                         onClick = { onHojearPareja(alb.id) },
                     )
                     Filete(1.dp, t.linea)
@@ -467,6 +529,7 @@ private fun TarjetaRecuerdoHoy(
         id = "rec_${recuerdo.album.id}",
         driveId = recuerdo.album.portadaDriveId,
         rutaLocal = recuerdo.album.portadaLocal,
+        famHash = recuerdo.album.portadaFam,
         encuadre = recuerdo.album.encuadrePortada,
     )
     Row(
@@ -481,7 +544,7 @@ private fun TarjetaRecuerdoHoy(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         MarcoPaspartu(Modifier.size(72.dp, 94.dp), grosor = 4.dp) {
-            if (foto.driveId.isNotBlank() || foto.rutaLocal.isNotBlank()) {
+            if (foto.driveId.isNotBlank() || foto.rutaLocal.isNotBlank() || foto.famHash.isNotBlank()) {
                 ImagenFotoEncuadrada(foto = foto, tokenDrive = tokenDrive, modifier = Modifier.fillMaxSize())
             } else {
                 Box(Modifier.fillMaxSize().background(t.acento), contentAlignment = Alignment.Center) {
@@ -517,23 +580,31 @@ private fun CartelAlbumDestacado(
     onExportar: () -> Unit,
 ) {
     val t = LocalTonos.current
-    val tienePortada = album.portadaDriveId.isNotBlank() || album.portadaLocal.isNotBlank()
-    val capaPortada = remember(album.id, album.portadaDriveId, album.portadaLocal, album.encuadrePortada) {
+    val tienePortada = album.portadaDriveId.isNotBlank() || album.portadaLocal.isNotBlank() || album.portadaFam.isNotBlank()
+    val capaPortada = remember(album.id, album.portadaDriveId, album.portadaLocal, album.portadaFam, album.encuadrePortada) {
         CapaFoto(
             id = "home_${album.id}",
             driveId = album.portadaDriveId,
             rutaLocal = album.portadaLocal,
+            famHash = album.portadaFam,
             encuadre = album.encuadrePortada,
         )
     }
+    var coordsFila by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var coordsTapa by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
     Column(Modifier.fillMaxWidth()) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(340.dp)
+                .filaDe("alb_${album.id}")
+                .onGloballyPositioned { coordsFila = it }
                 .background(t.cabeceraFondo)
-                .clickable(onClick = onAbrir)
+                .clickable {
+                    Origen.apunta("alb_${album.id}", coordsFila, coordsTapa)
+                    onAbrir()
+                }
         ) {
             if (tienePortada) {
                 ImagenFotoEncuadrada(
@@ -550,7 +621,12 @@ private fun CartelAlbumDestacado(
             )
             // Portada en paspartú crema fijo (#F4EBD6) centrada arriba
             MarcoPaspartu(
-                Modifier.align(Alignment.TopCenter).padding(top = 24.dp).size(134.dp, 178.dp),
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 24.dp)
+                    .size(134.dp, 178.dp)
+                    .tapaDe("alb_${album.id}")
+                    .onGloballyPositioned { coordsTapa = it },
                 grosor = 6.dp,
             ) {
                 if (tienePortada) {
@@ -601,19 +677,54 @@ private fun ListaAlbumesPagina(
     albumes: List<Album>,
     archivadosCount: Int,
     tokenDrive: String,
+    orden: OrdenAlbum = OrdenAlbum.RECIENTES,
+    onCambiarOrden: (OrdenAlbum) -> Unit = {},
     onAbrir: (String) -> Unit,
     onCrear: () -> Unit,
     onVerArchivados: () -> Unit = {},
 ) {
     val t = LocalTonos.current
+    val cambios = LaFamilia.cambios
+    val ordenados = remember(albumes, orden, cambios) {
+        RepositorioAltair.ordenarAlbumes(albumes, orden)
+    }
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 20.dp).navigationBarsPadding(),
         contentPadding = PaddingValues(top = 14.dp, bottom = 28.dp),
     ) {
         item {
             AntetituloEditorial("", tituloSeccion, accion = "+ Nuevo", onAccion = onCrear)
+            if (albumes.size > 1) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(top = 8.dp, bottom = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OrdenAlbum.entries.forEach { op ->
+                        val sel = op == orden
+                        Box(
+                            Modifier
+                                .background(if (sel) t.acento else t.crudo)
+                                .border(1.dp, if (sel) t.acento else t.linea)
+                                .clickable { onCambiarOrden(op) }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                op.etiqueta.uppercase(),
+                                fontFamily = Cuerpo,
+                                fontWeight = FontWeight.Black,
+                                fontSize = 10.sp,
+                                letterSpacing = 0.8.sp,
+                                color = if (sel) t.sobreAcento else t.tinta,
+                            )
+                        }
+                    }
+                }
+            }
         }
-        if (albumes.isEmpty()) {
+        if (ordenados.isEmpty()) {
             item {
                 Column(Modifier.padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Aún no hay álbumes aquí.", fontFamily = EditorialSerif, fontSize = 18.sp, color = t.apagado)
@@ -621,7 +732,7 @@ private fun ListaAlbumesPagina(
                 }
             }
         } else {
-            itemsIndexed(albumes) { idx, alb ->
+            itemsIndexed(ordenados, key = { _, a -> a.id }) { idx, alb ->
                 FilaAlbumEditorial(
                     numero = "%02d".format(idx + 1),
                     album = alb,
@@ -658,15 +769,17 @@ fun FilaAlbumEditorial(
     numPaginas: Int,
     tokenDrive: String = "",
     detalleExtra: String = "",
+    claveVuelo: String? = "alb_${album.id}",
     onClick: () -> Unit,
 ) {
     val t = LocalTonos.current
-    val tienePortada = album.portadaDriveId.isNotBlank() || album.portadaLocal.isNotBlank()
-    val capaPortada = remember(album.id, album.portadaDriveId, album.portadaLocal, album.encuadrePortada) {
+    val tienePortada = album.portadaDriveId.isNotBlank() || album.portadaLocal.isNotBlank() || album.portadaFam.isNotBlank()
+    val capaPortada = remember(album.id, album.portadaDriveId, album.portadaLocal, album.portadaFam, album.encuadrePortada) {
         CapaFoto(
             id = "fila_${album.id}",
             driveId = album.portadaDriveId,
             rutaLocal = album.portadaLocal,
+            famHash = album.portadaFam,
             encuadre = album.encuadrePortada,
         )
     }
@@ -676,9 +789,10 @@ fun FilaAlbumEditorial(
     Row(
         Modifier
             .fillMaxWidth()
+            .let { if (claveVuelo != null) it.filaDe(claveVuelo) else it }
             .onGloballyPositioned { coordsFila = it }
             .pulsable(onClick = {
-                Origen.apunta("alb_${album.id}", coordsFila, coordsTapa)
+                if (claveVuelo != null) Origen.apunta(claveVuelo, coordsFila, coordsTapa)
                 onClick()
             })
             .padding(vertical = 14.dp)
@@ -688,6 +802,7 @@ fun FilaAlbumEditorial(
         Box(
             Modifier
                 .size(80.dp, 108.dp)
+                .let { if (claveVuelo != null) it.tapaDe(claveVuelo) else it }
                 .onGloballyPositioned { coordsTapa = it }
                 .background(PASPARTU_CREMA)
                 .padding(4.dp),

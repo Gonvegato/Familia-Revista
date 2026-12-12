@@ -472,6 +472,7 @@ object Widgets {
             val k = when {
                 f.driveId.isNotBlank() -> "gd:${f.driveId}"
                 f.rutaLocal.isNotBlank() -> "loc:${f.rutaLocal}"
+                f.famHash.isNotBlank() -> "fam:${f.famHash}"
                 else -> ""
             }
             if (k.isNotBlank() && vistos.add(k)) out += f
@@ -508,13 +509,22 @@ object Widgets {
         } else if (archivo == null && foto.driveId.isNotBlank()) {
             archivo = CacheMiniaturasDrive.miniaturaLocal(ctx, foto.driveId)
         }
+        if (archivo == null && foto.famHash.isNotBlank()) {
+            val pFam = com.gonzalo.familia.PortadasFamilia.archivo(ctx, foto.famHash)
+            if (pFam.isNotBlank()) archivo = File(pFam)
+        }
         if (archivo == null || !archivo.exists()) return null
         return decodificaConExif(archivo, maxPx, maxPx)
     }
 
     private suspend fun cargarBitmapPortada(ctx: Context, album: Album, maxPx: Int = 1280, preferirHd: Boolean = true): Bitmap? {
-        if (album.portadaLocal.isNotBlank() || album.portadaDriveId.isNotBlank()) {
-            cargarBitmapFoto(ctx, CapaFoto(driveId = album.portadaDriveId, rutaLocal = album.portadaLocal), maxPx, preferirHd)?.let { return it }
+        if (album.portadaLocal.isNotBlank() || album.portadaDriveId.isNotBlank() || album.portadaFam.isNotBlank()) {
+            cargarBitmapFoto(
+                ctx,
+                CapaFoto(driveId = album.portadaDriveId, rutaLocal = album.portadaLocal, famHash = album.portadaFam),
+                maxPx,
+                preferirHd,
+            )?.let { return it }
         }
         val primera = fotosDeAlbum(album, RepositorioAltair.paginasDe(album.id)).firstOrNull()
         return cargarBitmapFoto(ctx, primera, maxPx, preferirHd)

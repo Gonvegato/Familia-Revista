@@ -252,11 +252,13 @@ fun PantEditor(
             val cached = DriveAltair.descargaFotoCache(ctx, driveId, miniaturaUrl)
             if (cached != null) {
                 val meta = withContext(Dispatchers.IO) { leerMetadatosExif(cached) }
+                val famH = withContext(Dispatchers.IO) { DriveAltair.guardarEnFamiliaImg(cached) }
                 val latest = paginasOptimizadas[actualizada.id] ?: RepositorioAltair.pagina(actualizada.id) ?: actualizada
                 val conLocal = latest.copy(fotos = latest.fotos.map {
                     if (it.id == capaInmediata.id) {
                         it.copy(
                             rutaLocal = cached.absolutePath,
+                            famHash = famH.ifBlank { it.famHash },
                             fechaExifMs = if (meta.fechaMs > 0L) meta.fechaMs else it.fechaExifMs,
                             tieneGps = meta.tieneGps,
                             lat = meta.lat,
@@ -282,16 +284,18 @@ fun PantEditor(
         guardar(actualizada)
         val totalHuecos = actualizada.disposicion.huecos.size.coerceAtLeast(1)
         huecoObjetivo = (slot + 1) % totalHuecos
-        if (capaNueva.driveId.isNotBlank() && capaNueva.rutaLocal.isBlank()) {
+        if (capaNueva.driveId.isNotBlank() && (capaNueva.rutaLocal.isBlank() || capaNueva.famHash.isBlank())) {
             scope.launch {
                 val cached = DriveAltair.descargaFotoCache(ctx, capaNueva.driveId, capaNueva.miniaturaUrl)
                 if (cached != null) {
                     val meta = withContext(Dispatchers.IO) { leerMetadatosExif(cached) }
+                    val famH = if (capaNueva.famHash.isNotBlank()) capaNueva.famHash else withContext(Dispatchers.IO) { DriveAltair.guardarEnFamiliaImg(cached) }
                     val latest = paginasOptimizadas[actualizada.id] ?: RepositorioAltair.pagina(actualizada.id) ?: actualizada
                     val conLocal = latest.copy(fotos = latest.fotos.map {
                         if (it.id == capaNueva.id) {
                             it.copy(
                                 rutaLocal = cached.absolutePath,
+                                famHash = famH,
                                 fechaExifMs = if (meta.fechaMs > 0L) meta.fechaMs else it.fechaExifMs,
                                 tieneGps = meta.tieneGps,
                                 lat = meta.lat,
@@ -1320,12 +1324,32 @@ fun PantEditor(
                             }
 
                             PanelEditor.TEXTO -> {
+                                val sugerenciaExif = remember(pagina.id, pagina.fotos, album.id) {
+                                    RepositorioAltair.sugerirPieExifPagina(pagina, pagina.paradasRuta)
+                                }
                                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     CampoRevista("Titular", pagina.titulo, "Título de la página") {
                                         guardar(pagina.copy(titulo = it))
                                     }
                                     CampoRevista("Pie", pagina.pie, "Crónica o pie de foto") {
                                         guardar(pagina.copy(pie = it))
+                                    }
+                                    if (sugerenciaExif.isNotBlank() && pagina.pie != sugerenciaExif) {
+                                        Text(
+                                            "✦ Auto-pie EXIF: $sugerenciaExif",
+                                            fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = 11.sp,
+                                            color = Acento,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .background(Sand)
+                                                .border(1.dp, Acento)
+                                                .clickable {
+                                                    guardar(pagina.copy(pie = sugerenciaExif))
+                                                    Vibra.tic(vista)
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                                        )
                                     }
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Box(Modifier.weight(1f)) {
@@ -1674,11 +1698,20 @@ private fun PanelFotosRapidas(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 ) {
                     items(mostradas, key = { it.id }) { capa ->
-                        val clave = if (capa.driveId.isNotBlank()) "gd:${capa.driveId}" else "loc:${capa.rutaLocal}"
+                        val clave = when {
+                            capa.driveId.isNotBlank() -> "gd:${capa.driveId}"
+                            capa.rutaLocal.isNotBlank() -> "loc:${capa.rutaLocal}"
+                            capa.famHash.isNotBlank() -> "fam:${capa.famHash}"
+                            else -> "id:${capa.id}"
+                        }
                         val yaUsada = clave in fotosUsadasClaves
-                        val localFile = remember(capa.id, capa.rutaLocal, capa.driveId, versionCache) {
+                        val localFile = remember(capa.id, capa.rutaLocal, capa.driveId, capa.famHash, versionCache, DriveAltair.famImgVersion) {
                             DriveAltair.archivoLocalSiExiste(ctx, capa)
                                 ?: capa.driveId.takeIf { it.isNotBlank() }?.let { CacheMiniaturasDrive.miniaturaLocal(ctx, it) }
+                                ?: capa.famHash.takeIf { it.isNotBlank() }
+                                    ?.let { com.gonzalo.familia.PortadasFamilia.archivo(ctx, it) }
+                                    ?.takeIf { it.isNotBlank() }
+                                    ?.let { java.io.File(it) }
                         }
                         val req = remember(localFile, capa.miniaturaUrl, capa.driveId, tokenDrive) {
                             if (localFile != null) {
@@ -1790,9 +1823,12 @@ private fun PanelFotosRapidas(
     }
 
     fotoPreview?.let { capa ->
-        val localFile = remember(capa.id, capa.rutaLocal, capa.driveId) {
+        val localFile = remember(capa.id, capa.rutaLocal, capa.driveId, capa.famHash) {
             DriveAltair.archivoLocalSiExiste(ctx, capa)
                 ?: capa.driveId.takeIf { it.isNotBlank() }?.let { CacheMiniaturasDrive.miniaturaLocal(ctx, it) }
+                ?: capa.famHash.takeIf { it.isNotBlank() }?.let { h ->
+                    com.gonzalo.familia.PortadasFamilia.archivo(ctx, h).takeIf { it.isNotBlank() }?.let { java.io.File(it) }
+                }
         }
         val reqGrande = remember(localFile, capa.miniaturaUrl, capa.driveId, tokenDrive) {
             val urlHi = if (capa.driveId.isNotBlank()) {

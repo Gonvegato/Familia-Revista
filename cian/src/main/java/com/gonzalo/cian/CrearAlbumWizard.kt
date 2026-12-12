@@ -117,10 +117,12 @@ fun CrearAlbumWizard(
                     progreso = "Preparando foto ${idx + 1} de ${elegidas.size}…"
                     when (item) {
                         is FotoElegidaPre.DeDrive -> {
+                            val localPre = CacheMiniaturasDrive.miniaturaLocal(ctx, item.archivo.id)
                             capas += CapaFoto(
                                 driveId = item.archivo.id,
                                 nombreArchivo = item.archivo.nombre,
                                 miniaturaUrl = item.archivo.miniatura,
+                                famHash = DriveAltair.guardarEnFamiliaImg(localPre),
                             )
                         }
                         is FotoElegidaPre.DeMovil -> {
@@ -134,6 +136,7 @@ fun CrearAlbumWizard(
                         fotosBandeja = capas,
                         portadaDriveId = primero.driveId.ifBlank { albumBase.portadaDriveId },
                         portadaLocal = primero.rutaLocal.ifBlank { albumBase.portadaLocal },
+                        portadaFam = primero.famHash.ifBlank { albumBase.portadaFam },
                     )
                     RepositorioAltair.guardaAlbum(act)
                     act

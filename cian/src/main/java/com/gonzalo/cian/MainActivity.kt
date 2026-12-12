@@ -10,8 +10,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -28,17 +26,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gonzalo.familia.CapaAvisos
-import com.gonzalo.familia.FormaEntre
+import com.gonzalo.familia.CapaQueNace
 import com.gonzalo.familia.LaFamilia
 import com.gonzalo.familia.MauMovil
-import com.gonzalo.familia.Origen
 import com.gonzalo.mau.Lugar
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -173,19 +169,22 @@ private fun AltairApp(
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
-    val pila = remember { mutableStateListOf<Pantalla>(Pantalla.Principal) }
-    val actual = pila.last()
+    var fichaAlbumId by remember { mutableStateOf<String?>(null) }
+    var fichaAlInstante by remember { mutableStateOf(false) }
+    val pilaSub = remember { mutableStateListOf<Pantalla>() }
+    var tokenDriveVuelo by remember { mutableStateOf("") }
 
-    fun irA(p: Pantalla) { pila.add(p) }
-    fun volver() { if (pila.size > 1) pila.removeAt(pila.lastIndex) }
+    fun abrirSub(p: Pantalla) { pilaSub.add(p) }
+    fun cerrarSub() { if (pilaSub.isNotEmpty()) pilaSub.removeAt(pilaSub.lastIndex) }
 
     val fondoTop = BarraOscuraFondo
     val fondoNav = Paper
     val esOscuroGlobal = Modo.oscuro
+    val subActual = pilaSub.lastOrNull()
     SideEffect {
         val act = ctx as? ComponentActivity ?: return@SideEffect
-        val topOscura = (actual is Pantalla.Lector) || (fondoTop.luminance() < 0.5f)
-        val navOscura = (actual is Pantalla.Lector) || (fondoNav.luminance() < 0.5f)
+        val topOscura = (subActual is Pantalla.Lector) || (fondoTop.luminance() < 0.5f)
+        val navOscura = (subActual is Pantalla.Lector) || (fondoNav.luminance() < 0.5f)
         val t = android.graphics.Color.TRANSPARENT
         act.enableEdgeToEdge(
             statusBarStyle = if (topOscura) SystemBarStyle.dark(t) else SystemBarStyle.light(t, t),
@@ -196,23 +195,25 @@ private fun AltairApp(
     LaunchedEffect(destinoPendiente) {
         val d = destinoPendiente ?: return@LaunchedEffect
         val (albumId, abrirLector) = d
-        pila.clear()
-        pila.add(Pantalla.Principal)
-        pila.add(Pantalla.Ficha(albumId))
-        if (abrirLector) pila.add(Pantalla.Lector(albumId))
+        pilaSub.clear()
+        fichaAlInstante = true
+        fichaAlbumId = albumId
+        if (abrirLector) pilaSub.add(Pantalla.Lector(albumId))
         onDestinoConsumido()
     }
 
     LaunchedEffect(Unit) {
+        tokenDriveVuelo = DriveAltair.tokenValido(ctx)
         MauAltair.conecta { albId ->
-            pila.clear()
-            pila.add(Pantalla.Principal)
-            pila.add(Pantalla.Lector(albId))
+            pilaSub.clear()
+            fichaAlbumId = null
+            pilaSub.add(Pantalla.Lector(albId))
         }
         launch(Dispatchers.IO) {
             if (Skin.origenAtrio) TemaAtrio.refrescar(ctx)
             Skin.sincronizarDesdeCuenta(ctx)
             ParejaAltair.refrescar(ctx)
+            DriveAltair.sincronizarImagenesFamilia(ctx)
         }
         launch { Actualizador.comprobar(ctx) }
         launch {
@@ -222,83 +223,97 @@ private fun AltairApp(
         }
     }
 
-    BackHandler(enabled = pila.size > 1) { volver() }
+    BackHandler(enabled = pilaSub.isNotEmpty()) { cerrarSub() }
 
     Box(Modifier.fillMaxSize()) {
+        PantPrincipal(
+            onAbrirAlbum = { id ->
+                fichaAlInstante = false
+                fichaAlbumId = id
+            },
+            onEditarAlbum = { id ->
+                val primera = RepositorioAltair.paginasDe(id).firstOrNull() ?: RepositorioAltair.creaPagina(id)
+                abrirSub(Pantalla.Editor(id, primera.id))
+            },
+            onExportarAlbum = { id -> abrirSub(Pantalla.ExportarPdf(id)) },
+            onAbrirDrive = { abrirSub(Pantalla.Drive()) },
+            onAbrirAjustes = { abrirSub(Pantalla.Ajustes) },
+            onAbrirPagina = { albId, pagId ->
+                pilaSub.clear()
+                fichaAlInstante = true
+                fichaAlbumId = albId
+                abrirSub(Pantalla.Editor(albId, pagId))
+            },
+            onHojearAlbum = { albId -> abrirSub(Pantalla.Lector(albId)) },
+            onHojearPareja = { albId -> abrirSub(Pantalla.Lector(albId, dePareja = true)) },
+            fichaAbierta = fichaAlbumId != null || pilaSub.isNotEmpty(),
+            abrirCrearInicial = accionPendiente == "nuevo_album",
+            onCrearInicialConsumido = onAccionConsumida,
+        )
+
+        CapaQueNace(
+            clave = fichaAlbumId?.let { "alb_$it" },
+            alCerrar = { fichaAlbumId = null },
+            fondo = Paper,
+            alInstante = fichaAlInstante,
+            alUsarInstante = { fichaAlInstante = false },
+            atrasActivo = pilaSub.isEmpty(),
+            tapa = { clave, mod ->
+                TapaVueloAlbum(clave.removePrefix("alb_"), tokenDriveVuelo, mod)
+            },
+        ) { clave, _ ->
+            val albId = clave.removePrefix("alb_")
+            PantFicha(
+                albumId = albId,
+                onVolver = { fichaAlbumId = null },
+                onEditarPagina = { aId, pId -> abrirSub(Pantalla.Editor(aId, pId)) },
+                onHojearAlbum = { aId -> abrirSub(Pantalla.Lector(aId)) },
+                onExportarPdf = { aId -> abrirSub(Pantalla.ExportarPdf(aId)) },
+                onAbrirDrive = { abrirSub(Pantalla.Drive()) },
+                onAbrirAlbum = { nuevoId ->
+                    fichaAlInstante = true
+                    fichaAlbumId = nuevoId
+                },
+            )
+        }
+
         AnimatedContent(
-            targetState = actual,
+            targetState = subActual,
             transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(140)) },
-            label = "altair_nav",
+            label = "altair_sub",
         ) { pant ->
             when (pant) {
-                Pantalla.Principal -> PantPrincipal(
-                    onAbrirAlbum = { id -> irA(Pantalla.Ficha(id)) },
-                    onEditarAlbum = { id ->
-                        val primera = RepositorioAltair.paginasDe(id).firstOrNull() ?: RepositorioAltair.creaPagina(id)
-                        irA(Pantalla.Editor(id, primera.id))
-                    },
-                    onExportarAlbum = { id -> irA(Pantalla.ExportarPdf(id)) },
-                    onAbrirDrive = { irA(Pantalla.Drive()) },
-                    onAbrirAjustes = { irA(Pantalla.Ajustes) },
-                    onAbrirPagina = { albId, pagId ->
-                        irA(Pantalla.Ficha(albId))
-                        irA(Pantalla.Editor(albId, pagId))
-                    },
-                    onHojearAlbum = { albId -> irA(Pantalla.Lector(albId)) },
-                    onHojearPareja = { albId -> irA(Pantalla.Lector(albId, dePareja = true)) },
-                    abrirCrearInicial = accionPendiente == "nuevo_album",
-                    onCrearInicialConsumido = onAccionConsumida,
-                )
-
-                is Pantalla.Ficha -> {
-                    val origen = remember(pant.albumId) { Origen.toma("alb_${pant.albumId}") }
-                    val progreso = remember(pant.albumId) { Animatable(if (origen?.fila != null) 0f else 1f) }
-                    LaunchedEffect(pant.albumId) {
-                        if (origen?.fila != null) {
-                            progreso.animateTo(1f, spring(dampingRatio = 0.85f, stiffness = 420f))
-                        }
-                    }
-                    Box(Modifier.fillMaxSize().clip(FormaEntre(origen?.fila, progreso.value))) {
-                        PantFicha(
-                            albumId = pant.albumId,
-                            onVolver = ::volver,
-                            onEditarPagina = { albId, pagId -> irA(Pantalla.Editor(albId, pagId)) },
-                            onHojearAlbum = { albId -> irA(Pantalla.Lector(albId)) },
-                            onExportarPdf = { albId -> irA(Pantalla.ExportarPdf(albId)) },
-                            onAbrirDrive = { irA(Pantalla.Drive()) },
-                        )
-                    }
-                }
+                null -> Unit
 
                 is Pantalla.Editor -> PantEditor(
                     albumId = pant.albumId,
                     paginaIdInicial = pant.paginaId,
-                    onVolver = ::volver,
-                    onExportarPdf = { albId -> irA(Pantalla.ExportarPdf(albId)) },
+                    onVolver = ::cerrarSub,
+                    onExportarPdf = { albId -> abrirSub(Pantalla.ExportarPdf(albId)) },
                 )
 
                 is Pantalla.Lector -> PantLector(
                     albumId = pant.albumId,
-                    onVolver = ::volver,
+                    onVolver = ::cerrarSub,
                     dePareja = pant.dePareja,
                 )
 
                 is Pantalla.ExportarPdf -> PantExportarPdf(
                     albumId = pant.albumId,
-                    onVolver = ::volver,
+                    onVolver = ::cerrarSub,
                 )
 
                 is Pantalla.Drive -> PantDrive(
-                    onVolver = ::volver,
+                    onVolver = ::cerrarSub,
                     onElegirFoto = pant.onElegirFoto,
                     onElegirCarpeta = pant.onElegirCarpeta,
                     tituloPersonalizado = pant.tituloPersonalizado,
                 )
 
                 Pantalla.Ajustes -> PantAjustes(
-                    onVolver = ::volver,
+                    onVolver = ::cerrarSub,
                     onElegirCarpetaRaiz = {
-                        irA(
+                        abrirSub(
                             Pantalla.Drive(
                                 onElegirCarpeta = { id, _, ruta ->
                                     RepositorioAltair.guardaCarpetaRaizDrive(id, ruta)
@@ -308,7 +323,7 @@ private fun AltairApp(
                         )
                     },
                     onAnadirCarpetaCache = {
-                        irA(
+                        abrirSub(
                             Pantalla.Drive(
                                 onElegirCarpeta = { id, nombre, ruta ->
                                     RepositorioAltair.anadeCarpetaCacheDrive(CarpetaCacheDrive(id, nombre, ruta))
@@ -318,8 +333,10 @@ private fun AltairApp(
                             )
                         )
                     },
-                    onExplorarDrive = { irA(Pantalla.Drive()) },
+                    onExplorarDrive = { abrirSub(Pantalla.Drive()) },
                 )
+
+                Pantalla.Principal, is Pantalla.Ficha -> Unit
             }
         }
 
@@ -329,16 +346,44 @@ private fun AltairApp(
                 onCerrar = onLimpiarCompartidas,
                 onAbierto = { albId, pagId ->
                     onLimpiarCompartidas()
-                    pila.clear()
-                    pila.add(Pantalla.Principal)
-                    pila.add(Pantalla.Ficha(albId))
-                    if (pagId != null) pila.add(Pantalla.Editor(albId, pagId))
+                    pilaSub.clear()
+                    fichaAlInstante = true
+                    fichaAlbumId = albId
+                    if (pagId != null) pilaSub.add(Pantalla.Editor(albId, pagId))
                 },
             )
         }
 
         val _unused = esOscuroGlobal
         CapaAvisos(BarraOscuraFondo, BarraOscuraTinta, BarraOscuraAcento, Body)
+    }
+}
+
+@Composable
+private fun TapaVueloAlbum(
+    albumId: String,
+    tokenDrive: String,
+    modifier: Modifier,
+) {
+    val cambios = LaFamilia.cambios
+    val alb = remember(albumId, cambios) { RepositorioAltair.album(albumId) }
+    MarcoPaspartu(modifier, grosor = 5.dp) {
+        if (alb != null && (alb.portadaDriveId.isNotBlank() || alb.portadaLocal.isNotBlank() || alb.portadaFam.isNotBlank())) {
+            val foto = remember(alb.id, alb.portadaDriveId, alb.portadaLocal, alb.portadaFam, alb.encuadrePortada) {
+                CapaFoto(
+                    id = "vuelo_${alb.id}",
+                    driveId = alb.portadaDriveId,
+                    rutaLocal = alb.portadaLocal,
+                    famHash = alb.portadaFam,
+                    encuadre = alb.encuadrePortada,
+                )
+            }
+            ImagenFotoEncuadrada(foto = foto, tokenDrive = tokenDrive, modifier = Modifier.fillMaxSize())
+        } else {
+            Box(Modifier.fillMaxSize().background(AcentoBloque), contentAlignment = Alignment.Center) {
+                VistaAssetDecoracion("estrella_altair", Modifier.size(44.dp), colorOverride = 0xFFF4EBD6)
+            }
+        }
     }
 }
 
@@ -398,6 +443,7 @@ private fun DialogoFotosCompartidas(
                                         fotosBandeja = capas,
                                         portadaDriveId = prim.driveId.ifBlank { base.portadaDriveId },
                                         portadaLocal = prim.rutaLocal.ifBlank { base.portadaLocal },
+                                        portadaFam = prim.famHash.ifBlank { base.portadaFam },
                                     )
                                     RepositorioAltair.guardaAlbum(act)
                                     act

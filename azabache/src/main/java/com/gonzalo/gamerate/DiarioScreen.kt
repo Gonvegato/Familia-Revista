@@ -107,7 +107,9 @@ fun DiarioScreen(
     nombreDe: (String) -> String?,
     acc: DiarioAcciones,
     /** Volver a la portada («← ATRIO», como las demás secciones). */
-    onBack: (() -> Unit)? = null
+    onBack: (() -> Unit)? = null,
+    diaInicial: Long? = null,
+    alAbrirDiaInicial: () -> Unit = {},
 ) {
     var vista by rememberSaveable { mutableIntStateOf(0) }
     var abierto by remember { mutableStateOf<Long?>(null) }
@@ -116,6 +118,12 @@ fun DiarioScreen(
     val porDia = remember(lista) { lista.associateBy { it.dia } }
     val racha = remember(lista, hoy) { rachaDiario(lista, hoy) }
     val soloLectura = viendoPareja
+    LaunchedEffect(diaInicial, dias != null) {
+        if (diaInicial != null && dias != null) {
+            if (porDia[diaInicial] != null) abierto = diaInicial
+            alAbrirDiaInicial()
+        }
+    }
     // (en la tablet en horizontal, una columna cómoda de leer, centrada)
     Column(Modifier.fillMaxSize().wrapContentWidth().widthIn(max = 880.dp).statusBarsPadding().padding(horizontal = if (Skin.revista) 18.dp else 14.dp)) {
         // Como las demás secciones: «← ATRIO» y las acciones arriba; debajo, el título
@@ -222,7 +230,11 @@ private fun AlbumesFila(albumes: List<AlbumDia>, acc: DiarioAcciones) {
             Modifier.fillMaxWidth().clickable { acc.abrirAlbum(a) }.padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Rounded.PhotoLibrary, null, tint = ColGeneral, modifier = Modifier.size(22.dp))
+            if (a.portada.isNotBlank()) {
+                ListCover(a.portada, a.titulo, 30.dp, 42.dp)
+            } else {
+                Icon(Icons.Rounded.PhotoLibrary, null, tint = ColGeneral, modifier = Modifier.size(22.dp))
+            }
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 Text(a.titulo, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = Charcoal, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val info = listOfNotNull(
@@ -540,15 +552,22 @@ private fun CeldaDia(n: Int, d: Dia?, esHoy: Boolean, futuro: Boolean, tope: Lon
         }
         if (d != null) {
             val fin = d.terminados.firstOrNull { it.portada.isNotBlank() }
+            val albPortada = d.albumes.firstOrNull { it.portada.isNotBlank() }
             when {
                 fin != null -> Box(Modifier.weight(1f).fillMaxWidth().padding(top = 2.dp).clip(shp(3.dp))) {
                     AsyncImage(fin.portada, fin.nombre, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = Ediciones.filtro)
                     if (d.terminados.size > 1) Text("+${d.terminados.size - 1}", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.align(Alignment.BottomEnd).background(ColGeneral).padding(horizontal = 3.dp))
                 }
+                albPortada != null -> Box(Modifier.weight(1f).fillMaxWidth().padding(top = 2.dp).clip(shp(3.dp))) {
+                    AsyncImage(albPortada.portada, albPortada.titulo, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = Ediciones.filtro)
+                    if (d.albumes.size > 1) Text("+${d.albumes.size - 1}", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.align(Alignment.BottomEnd).background(ColGeneral).padding(horizontal = 3.dp))
+                }
                 // (sin partir palabras: si una no cabe, la letra baja un poco)
                 d.terminados.isNotEmpty() -> FitTitle(d.terminados[0].nombre, 9.sp, 10.sp, color = Charcoal, maxLines = 3, overflow = TextOverflow.Ellipsis, minSize = 6f, conEdicion = false)
                 d.notas.isNotEmpty() && d.notas[0].texto.isNotBlank() -> Text(d.notas[0].texto, fontFamily = Display, fontStyle = FontStyle.Italic, fontSize = 9.sp, lineHeight = 10.5.sp, maxLines = 4, overflow = TextOverflow.Ellipsis, color = Charcoal)
+                d.albumes.isNotEmpty() -> FitTitle(d.albumes[0].titulo, 8.5.sp, 10.sp, color = Charcoal.copy(alpha = 0.85f), fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis, minSize = 6f, conEdicion = false)
                 else -> d.toques.firstOrNull()?.let { FitTitle(it.nombre, 8.5.sp, 10.sp, color = Charcoal.copy(alpha = 0.8f), fontWeight = FontWeight.Normal, maxLines = 3, overflow = TextOverflow.Ellipsis, minSize = 6f, family = androidx.compose.ui.text.font.FontFamily.Default, conEdicion = false) }
             }
         }

@@ -425,4 +425,86 @@ class AltairTest {
         assertTrue(r.esExactoHoy)
         assertTrue(r.etiqueta.contains("HACE 2 AÑOS"))
     }
+
+    @Test
+    fun famHashYPortadaFamSobrevivenMapaYCamposCuenta() {
+        val foto = CapaFoto(
+            id = "f_fam",
+            driveId = "gd_99",
+            rutaLocal = "/tmp/f.jpg",
+            famHash = "hash_abc_123",
+            nombreArchivo = "paseo.jpg",
+        )
+        val fotoDesdeMapa = CapaFoto.desdeMapa(foto.aMapa())
+        assertEquals("hash_abc_123", fotoDesdeMapa.famHash)
+
+        val alb = Album(
+            id = "alb_fam",
+            titulo = "Paseo de domingo",
+            portadaDriveId = "gd_99",
+            portadaLocal = "/tmp/f.jpg",
+            portadaFam = "hash_abc_123",
+            fotosBandeja = listOf(foto),
+        )
+        val albDesdeCuenta = Album.desdeCamposCuenta("alb_fam", alb.aCamposCuenta())
+        assertEquals("hash_abc_123", albDesdeCuenta.portadaFam)
+        assertEquals("hash_abc_123", albDesdeCuenta.fotosBandeja.single().famHash)
+
+        val pag = PaginaAlbum(id = "pag_fam", albumId = "alb_fam", fotos = listOf(foto))
+        val pagDesdeCuenta = PaginaAlbum.desdeCamposCuenta("pag_fam", pag.aCamposCuenta())
+        assertEquals("hash_abc_123", pagDesdeCuenta.fotos.single().famHash)
+    }
+
+    @Test
+    fun ordenarAlbumesSoportaLosCuatroCriterios() {
+        val a1 = Album(id = "a1", titulo = "Ávila", creadoEn = 300L, actualizadoEn = 100L)
+        val a2 = Album(id = "a2", titulo = "Bilbao", creadoEn = 100L, actualizadoEn = 300L)
+        val a3 = Album(id = "a3", titulo = "Cádiz", creadoEn = 200L, actualizadoEn = 200L)
+        val lista = listOf(a1, a2, a3)
+        val pags = mapOf(
+            "a1" to listOf(PaginaAlbum("p1", "a1", fotos = listOf(CapaFoto("f1"), CapaFoto("f2"), CapaFoto("f3")))),
+            "a2" to listOf(PaginaAlbum("p2", "a2", fotos = listOf(CapaFoto("f4")))),
+            "a3" to listOf(PaginaAlbum("p3", "a3", fotos = listOf(CapaFoto("f5"), CapaFoto("f6")))),
+        )
+
+        assertEquals(listOf("a2", "a3", "a1"), RepositorioAltair.ordenarAlbumes(lista, OrdenAlbum.RECIENTES, pags).map { it.id })
+        assertEquals(listOf("a1", "a3", "a2"), RepositorioAltair.ordenarAlbumes(lista, OrdenAlbum.FECHA, pags).map { it.id })
+        assertEquals(listOf("a1", "a2", "a3"), RepositorioAltair.ordenarAlbumes(listOf(a3, a2, a1), OrdenAlbum.AZ, pags).map { it.id })
+        assertEquals(listOf("a1", "a3", "a2"), RepositorioAltair.ordenarAlbumes(lista, OrdenAlbum.FOTOS, pags).map { it.id })
+    }
+
+    @Test
+    fun cronicaMarkdownYSugerirPieExifFuncionan() {
+        val zona = java.time.ZoneId.of("Europe/Madrid")
+        val ms1 = java.time.LocalDate.of(2026, 8, 12).atTime(10, 0).atZone(zona).toInstant().toEpochMilli()
+        val ms2 = java.time.LocalDate.of(2026, 8, 14).atTime(18, 0).atZone(zona).toInstant().toEpochMilli()
+
+        val parada = ParadaRuta(nombre = "O Cebreiro", lat = 42.7077f, lon = -7.0436f, tieneCoords = true)
+        val parada2 = ParadaRuta(nombre = "Sarria", lat = 42.7808f, lon = -7.4142f, tieneCoords = true)
+        val pagina = PaginaAlbum(
+            id = "p_camino",
+            albumId = "alb_cam",
+            titulo = "Subida con niebla",
+            pie = "Café caliente en el puerto",
+            fotos = listOf(
+                CapaFoto(id = "f1", fechaExifMs = ms1, tieneGps = true, lat = 42.7080f, lon = -7.0440f),
+                CapaFoto(id = "f2", fechaExifMs = ms2),
+            ),
+            textos = listOf(CapaTexto(id = "t1", texto = "Cruces de piedra al amanecer")),
+            paradasRuta = listOf(parada, parada2),
+        )
+        val album = Album(id = "alb_cam", titulo = "Camino de Santiago", subtitulo = "Etapa gallega", lugar = "Lugo", fechaTexto = "Ago 2026")
+
+        val pie = RepositorioAltair.sugerirPieExifPagina(pagina, zona = zona)
+        assertTrue(pie.contains("O Cebreiro"))
+        assertTrue(pie.contains("12–14"))
+        assertTrue(pie.contains("2026"))
+
+        val md = RepositorioAltair.cronicaMarkdownDesde(album, listOf(pagina))
+        assertTrue(md.contains("# Camino de Santiago"))
+        assertTrue(md.contains("*Etapa gallega*"))
+        assertTrue(md.contains("Ruta: O Cebreiro → Sarria"))
+        assertTrue(md.contains("## 1. Subida con niebla"))
+        assertTrue(md.contains("- Cruces de piedra al amanecer"))
+    }
 }

@@ -110,6 +110,20 @@ fun PantLector(
 
     var mostrarHud by remember { mutableStateOf(true) }
     var exportandoLamina by remember { mutableStateOf(false) }
+    var paseActivo by remember { mutableStateOf(false) }
+
+    LaunchedEffect(paseActivo, pagerState.settledPage, pagerState.isScrollInProgress, pliegos.size) {
+        if (paseActivo && pliegos.size > 1 && !pagerState.isScrollInProgress) {
+            kotlinx.coroutines.delay(4_500L)
+            if (paseActivo) {
+                if (pagerState.currentPage < pliegos.lastIndex) {
+                    pagerState.animateScrollToPage(pagerState.currentPage + 1)
+                } else {
+                    paseActivo = false
+                }
+            }
+        }
+    }
 
     val pliegoActual = pliegos.getOrNull(pagerState.currentPage.coerceIn(0, (pliegos.size - 1).coerceAtLeast(0)))
         ?: listOf(paginas.first())
@@ -226,25 +240,39 @@ fun PantLector(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                 )
-                EnlaceRevista(
-                    texto = if (exportandoLamina) "Guardando…" else "Compartir lámina ↗",
-                    color = acentoClaro,
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (!exportandoLamina) {
-                        exportandoLamina = true
-                        scope.launch {
-                            runCatching {
-                                val file = ExportadorPdf.exportarPaginaImagen(
-                                    ctx = ctx,
-                                    album = album,
-                                    pagina = paginaFocus,
-                                    numeroPagina = idxFocus + 1,
-                                    totalPaginas = paginas.size,
-                                )
-                                ExportadorPdf.compartirPaginaImagen(ctx, file, album.titulo)
-                                MauAltair.laminaLista()
+                    if (pliegos.size > 1) {
+                        EnlaceRevista(
+                            texto = if (paseActivo) "❚❚ Pausa" else "▶ Pase",
+                            color = if (paseActivo) acentoClaro else tintaClara.copy(alpha = 0.85f),
+                        ) {
+                            Vibra.clic(vista)
+                            paseActivo = !paseActivo
+                        }
+                    }
+                    EnlaceRevista(
+                        texto = if (exportandoLamina) "Guardando…" else "Lámina ↗",
+                        color = acentoClaro,
+                    ) {
+                        if (!exportandoLamina) {
+                            exportandoLamina = true
+                            scope.launch {
+                                runCatching {
+                                    val file = ExportadorPdf.exportarPaginaImagen(
+                                        ctx = ctx,
+                                        album = album,
+                                        pagina = paginaFocus,
+                                        numeroPagina = idxFocus + 1,
+                                        totalPaginas = paginas.size,
+                                    )
+                                    ExportadorPdf.compartirPaginaImagen(ctx, file, album.titulo)
+                                    MauAltair.laminaLista()
+                                }
+                                exportandoLamina = false
                             }
-                            exportandoLamina = false
                         }
                     }
                 }

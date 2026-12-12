@@ -4,9 +4,11 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.gonzalo.familia.NubeFamilia
+import com.gonzalo.familia.PortadasFamilia
 import com.gonzalo.familia.nucleo.GoogleDrive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -28,6 +30,13 @@ object DriveAltair {
         private set
     var subiendoAhora by mutableStateOf(false)
         private set
+    var famImgVersion by mutableIntStateOf(0)
+        private set
+
+    fun guardarEnFamiliaImg(archivo: File?): String =
+        if (archivo != null && archivo.isFile && archivo.length() > 0L) {
+            runCatching { PortadasFamilia.guardar(archivo.readBytes()).orEmpty() }.getOrDefault("")
+        } else ""
 
     fun disponible(ctx: Context): Boolean = NubeFamilia.gdriveOn(ctx)
 
@@ -91,6 +100,7 @@ object DriveAltair {
             archivoLocal.outputStream().use { out -> inp.copyTo(out) }
         } ?: error("No pude leer la foto seleccionada")
 
+        val famHash = guardarEnFamiliaImg(archivoLocal)
         var driveId = ""
         if (disponible(ctx) && RepositorioAltair.subidaAutomaticaActiva()) {
             subiendoAhora = true
@@ -117,6 +127,7 @@ object DriveAltair {
             driveId = driveId,
             nombreArchivo = nombreOriginal,
             rutaLocal = archivoLocal.absolutePath,
+            famHash = famHash,
             fechaExifMs = meta.fechaMs,
             tieneGps = meta.tieneGps,
             lat = meta.lat,
@@ -252,6 +263,68 @@ object DriveAltair {
             (m?.get("id") as? String).orEmpty().ifBlank { existente.orEmpty() }
         } finally {
             putConn.disconnect()
+        }
+    }
+
+    /** Descarga en segundo plano las portadas/fotos `familia_img` faltantes y completa hashes pendientes desde caché local. */
+    suspend fun sincronizarImagenesFamilia(ctx: Context) = withContext(Dispatchers.IO) {
+        val albumes = RepositorioAltair.albumes()
+        val faltan = LinkedHashSet<String>()
+        for (alb in albumes) {
+            if (alb.portadaFam.isNotBlank() && PortadasFamilia.archivo(ctx, alb.portadaFam).isBlank()) {
+                faltan += alb.portadaFam
+            }
+            for (f in alb.fotosBandeja) {
+                if (f.famHash.isNotBlank() && PortadasFamilia.archivo(ctx, f.famHash).isBlank()) faltan += f.famHash
+            }
+            for (p in RepositorioAltair.paginasDe(alb.id)) {
+                for (f in p.fotos) {
+                    if (f.famHash.isNotBlank() && PortadasFamilia.archivo(ctx, f.famHash).isBlank()) faltan += f.famHash
+                }
+            }
+        }
+        if (faltan.isNotEmpty()) {
+            PortadasFamilia.baja(faltan) { famImgVersion++ }
+        }
+
+        val sesActiva = runCatching { com.gonzalo.familia.LaFamilia.familia.sesion.dentro }.getOrDefault(false)
+        if (!sesActiva) return@withContext
+        for (alb in albumes) {
+            var cambiosBandeja = false
+            val nuevaBandeja = alb.fotosBandeja.map { f ->
+                if (f.famHash.isNotBlank()) f else {
+                    val src = archivoLocalSiExiste(ctx, f) ?: CacheMiniaturasDrive.miniaturaLocal(ctx, f.driveId)
+                    val h = guardarEnFamiliaImg(src)
+                    if (h.isNotBlank()) { cambiosBandeja = true; f.copy(famHash = h) } else f
+                }
+            }
+            var nuevaPortadaFam = alb.portadaFam
+            if (nuevaPortadaFam.isBlank()) {
+                val srcCov = archivoLocalSiExiste(ctx, CapaFoto(driveId = alb.portadaDriveId, rutaLocal = alb.portadaLocal))
+                    ?: CacheMiniaturasDrive.miniaturaLocal(ctx, alb.portadaDriveId)
+                nuevaPortadaFam = guardarEnFamiliaImg(srcCov)
+                    .ifBlank { nuevaBandeja.firstOrNull { it.famHash.isNotBlank() }?.famHash.orEmpty() }
+            }
+            val pags = RepositorioAltair.paginasDe(alb.id)
+            for (p in pags) {
+                var cambioPag = false
+                val nf = p.fotos.map { f ->
+                    if (f.famHash.isNotBlank()) f else {
+                        val src = archivoLocalSiExiste(ctx, f) ?: CacheMiniaturasDrive.miniaturaLocal(ctx, f.driveId)
+                        val h = guardarEnFamiliaImg(src)
+                        if (h.isNotBlank()) { cambioPag = true; f.copy(famHash = h) } else f
+                    }
+                }
+                if (cambioPag) {
+                    if (nuevaPortadaFam.isBlank()) {
+                        nuevaPortadaFam = nf.firstOrNull { it.famHash.isNotBlank() }?.famHash.orEmpty()
+                    }
+                    RepositorioAltair.guardaPagina(p.copy(fotos = nf))
+                }
+            }
+            if (cambiosBandeja || nuevaPortadaFam != alb.portadaFam) {
+                RepositorioAltair.guardaAlbum(alb.copy(fotosBandeja = nuevaBandeja, portadaFam = nuevaPortadaFam))
+            }
         }
     }
 

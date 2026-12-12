@@ -1,7 +1,10 @@
 package com.gonzalo.cian
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import com.gonzalo.familia.Avisos
 import com.gonzalo.familia.LaFamilia
 
 /** Las apps hermanas de La Familia instaladas en el dispositivo. */
@@ -14,6 +17,7 @@ object Hermanas {
         "Sirius" to "com.gonzalo.mostaza",
         "Pulsar" to "com.gonzalo.cobre",
         "Eclipse" to "com.gonzalo.ammit",
+        "Vega" to "com.gonzalo.ptah",
     )
 
     fun lanzador(c: Context, paquete: String): Intent? =
@@ -27,10 +31,27 @@ object Hermanas {
         return true
     }
 
-    fun abrirDiarioPolaris(c: Context): Boolean {
+    fun abrirDiarioPolaris(c: Context, epochDay: Long? = null): Boolean {
         val i = lanzador(c, "com.gonzalo.gamerate") ?: return false
-        i.putExtra("go", "diario:todo")
+        i.putExtra("go", if (epochDay != null && epochDay > 0L) "diario:dia:$epochDay" else "diario:todo")
         c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
         return true
+    }
+
+    fun llevarCronicaANova(c: Context, titulo: String, cronica: String) {
+        val cm = c.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        cm?.setPrimaryClip(ClipData.newPlainText(titulo, cronica))
+        if (abre(c, "com.gonzalo.cobalto")) {
+            Avisos.di("Crónica copiada · Abriendo Nova")
+        } else {
+            val send = Intent(Intent.ACTION_SEND)
+                .setType("text/plain")
+                .putExtra(Intent.EXTRA_SUBJECT, titulo)
+                .putExtra(Intent.EXTRA_TEXT, cronica)
+            c.startActivity(
+                Intent.createChooser(send, "Compartir crónica de «$titulo»")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
     }
 }

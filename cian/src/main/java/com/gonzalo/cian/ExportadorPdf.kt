@@ -14,6 +14,7 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import androidx.core.content.FileProvider
+import com.gonzalo.familia.PortadasFamilia
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -26,6 +27,10 @@ import kotlin.math.max
  * fotos con recorte centrado, pegatinas vectoriales y textos con fidelidad 1:1.
  */
 object ExportadorPdf {
+
+    private fun archivoFotoParaExportar(ctx: Context, foto: CapaFoto): File? =
+        DriveAltair.archivoLocalSiExiste(ctx, foto)
+            ?: foto.famHash.takeIf { it.isNotBlank() }?.let { PortadasFamilia.archivo(ctx, it) }?.takeIf { it.isNotBlank() }?.let { File(it) }
 
     data class OpcionesPdf(
         val altaCalidad: Boolean = true, // true = escala 2x (impresión), false = escala 1x (ligero)
@@ -253,7 +258,7 @@ object ExportadorPdf {
             val marco = if (foto.marco.isNotBlank()) MarcoFoto.de(foto.marco) else pagina.marcoPorDefecto
             val filtro = filtroEfectivo(foto, album.filtroAlbum)
 
-            val bmp = DriveAltair.archivoLocalSiExiste(ctx, foto)?.let { decodificaConExif(it, fw.toInt(), fh.toInt()) }
+            val bmp = archivoFotoParaExportar(ctx, foto)?.let { decodificaConExif(it, fw.toInt(), fh.toInt()) }
             canvas.save()
             canvas.rotate(rot, fx + fw / 2f, fy + fh / 2f)
             dibujaFotoConMarco(
@@ -279,7 +284,7 @@ object ExportadorPdf {
             val fh = foto.alto * h
             val marco = if (foto.marco.isNotBlank()) MarcoFoto.de(foto.marco) else pagina.marcoPorDefecto
             val filtro = filtroEfectivo(foto, album.filtroAlbum)
-            val bmp = DriveAltair.archivoLocalSiExiste(ctx, foto)?.let { decodificaConExif(it, fw.toInt(), fh.toInt()) }
+            val bmp = archivoFotoParaExportar(ctx, foto)?.let { decodificaConExif(it, fw.toInt(), fh.toInt()) }
             canvas.save()
             canvas.rotate(foto.rotacion, fx + fw / 2f, fy + fh / 2f)
             dibujaFotoConMarco(

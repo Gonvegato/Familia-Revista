@@ -36,6 +36,7 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.gonzalo.familia.NubeFamilia
+import com.gonzalo.familia.PortadasFamilia
 import java.io.File
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -125,14 +126,24 @@ fun decodificaConExif(archivo: File, reqW: Int, reqH: Int): Bitmap? {
     }.getOrElse { raw }
 }
 
-/** Resuelve el modelo de imagen para Coil priorizando local completo → miniatura cacheada → URL Drive autenticada. */
+private fun archivoFamiliaSiExiste(ctx: android.content.Context, famHash: String): File? =
+    famHash.takeIf { it.isNotBlank() }
+        ?.let { PortadasFamilia.archivo(ctx, it) }
+        ?.takeIf { it.isNotBlank() }
+        ?.let { File(it) }
+
+/** Resuelve el modelo de imagen para Coil priorizando local completo → miniatura cacheada → URL Drive autenticada → familia_img compartida. */
 @Composable
 fun modeloImagenFoto(foto: CapaFoto, tokenDrive: String, maxPx: Int = 1200): Any? {
     val ctx = LocalContext.current
     val thumbVer = CacheMiniaturasDrive.version
     val offVer = OfflineAltair.version
-    val local = remember(foto.rutaLocal, foto.driveId, thumbVer, offVer) {
-        DriveAltair.archivoLocalSiExiste(ctx, foto) ?: CacheMiniaturasDrive.miniaturaLocal(ctx, foto.driveId)
+    val famVer = DriveAltair.famImgVersion
+    val parVer = ParejaAltair.version
+    val local = remember(foto.rutaLocal, foto.driveId, foto.famHash, thumbVer, offVer, famVer, parVer) {
+        DriveAltair.archivoLocalSiExiste(ctx, foto)
+            ?: CacheMiniaturasDrive.miniaturaLocal(ctx, foto.driveId)
+            ?: if (foto.driveId.isBlank() || !DriveAltair.disponible(ctx)) archivoFamiliaSiExiste(ctx, foto.famHash) else null
     }
     if (local != null) return local
     if (foto.miniaturaUrl.isNotBlank()) {
@@ -151,7 +162,7 @@ fun modeloImagenFoto(foto: CapaFoto, tokenDrive: String, maxPx: Int = 1200): Any
             }.crossfade(true).build()
         }
     }
-    return null
+    return remember(foto.famHash, famVer, parVer) { archivoFamiliaSiExiste(ctx, foto.famHash) }
 }
 
 @Composable
@@ -168,8 +179,12 @@ fun ImagenFotoEncuadrada(
     val cf = remember(filtro) { colorFilterCompose(filtro) }
     val thumbVer = CacheMiniaturasDrive.version
     val offVer = OfflineAltair.version
-    var medidas by remember(foto.id, foto.rutaLocal, foto.driveId, thumbVer, offVer) {
-        val f = (DriveAltair.archivoLocalSiExiste(ctx, foto) ?: CacheMiniaturasDrive.miniaturaLocal(ctx, foto.driveId))
+    val famVer = DriveAltair.famImgVersion
+    val parVer = ParejaAltair.version
+    var medidas by remember(foto.id, foto.rutaLocal, foto.driveId, foto.famHash, thumbVer, offVer, famVer, parVer) {
+        val f = DriveAltair.archivoLocalSiExiste(ctx, foto)
+            ?: CacheMiniaturasDrive.miniaturaLocal(ctx, foto.driveId)
+            ?: archivoFamiliaSiExiste(ctx, foto.famHash)
         mutableStateOf(f?.let { medidasFoto(it) })
     }
     LaunchedEffect(medidas) {
